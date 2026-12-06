@@ -24,16 +24,20 @@ export const ACCOUNTS = [
   { id: 'cash', label: 'Cash' },
   { id: 'momo', label: 'MOMO CODE' },
   { id: 'bk_transfer', label: 'BK Transfer' },
-  { id: 'equity_transfer', label: 'Equity Transfer' },
+  { id: 'bpr_transfer', label: 'BPR Transfer' },
 ];
 const ACCOUNT_IDS = ACCOUNTS.map((a) => a.id);
 
-/** Route known payment methods to their own account; legacy or unknown methods default to cash. */
+/**
+ * Every amount counts in the account of the payment method used: Cash → cash, MOMO CODE (or
+ * MTN / Airtel / mobile money) → momo, BK Transfer (Bank of Kigali) → bk, BPR Transfer → bpr.
+ * Only a movement recorded with no method at all (older records) counts as cash.
+ */
 export function accountOf(method) {
   const value = String(method || '').trim().toLowerCase();
-  if (value.includes('momo')) return 'momo';
-  if (value.includes('equity')) return 'equity_transfer';
-  if (value.includes('bk')) return 'bk_transfer';
+  if (/momo|mtn|airtel|mobile\s*money/.test(value)) return 'momo';
+  if (value.includes('bpr')) return 'bpr_transfer';
+  if (/\bbk\b|bank of kigali/.test(value)) return 'bk_transfer';
   return 'cash';
 }
 
@@ -114,24 +118,24 @@ export function movements(from, to) {
   // money lent: credits that are money (no products / sale behind them)
   for (const d of db
     .prepare(
-      `SELECT person, amount, start_date, product FROM debts d
+      `SELECT person, amount, start_date, product, method FROM debts d
        WHERE kind = 'credit' AND COALESCE(scope, 'business') = 'business' AND stock_id IS NULL
          AND start_date BETWEEN ? AND ?
          AND NOT EXISTS (SELECT 1 FROM sales s WHERE s.debt_id = d.id)`,
     )
     .all(from, to))
-    add(d.start_date, '', 'cash', -d.amount, 'credit_given', `Money lent · ${d.person}${d.product ? ' · ' + d.product : ''}`);
+    add(d.start_date, '', accountOf(d.method), -d.amount, 'credit_given', `Money lent · ${d.person}${d.product ? ' · ' + d.product : ''}`, { method: d.method || 'Cash' });
 
   // money borrowed: loans that are money (not stock received, not a supplier's unpaid balance)
   for (const d of db
     .prepare(
-      `SELECT person, amount, start_date FROM debts d
+      `SELECT person, amount, start_date, method FROM debts d
        WHERE kind = 'loan' AND COALESCE(scope, 'business') = 'business' AND stock_id IS NULL
          AND start_date BETWEEN ? AND ?
          AND NOT EXISTS (SELECT 1 FROM purchases pu WHERE pu.debt_id = d.id)`,
     )
     .all(from, to))
-    add(d.start_date, '', 'cash', d.amount, 'loan_received', `Money borrowed · ${d.person}`);
+    add(d.start_date, '', accountOf(d.method), d.amount, 'loan_received', `Money borrowed · ${d.person}`, { method: d.method || 'Cash' });
 
   // expenses
   for (const e of db

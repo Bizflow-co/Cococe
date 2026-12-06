@@ -51,7 +51,22 @@ const loanStockFields = (stock) =>
       ]
     : [];
 
-const fieldsFor = (kind, stock = false) =>
+/** "How the money moved" field: counted in that account of the dashboard's Balances by payment method. */
+const methodField = (kind, methods) =>
+  methods?.length
+    ? [
+        {
+          name: 'method',
+          label: kind === 'credit' ? 'Money given through' : 'Money received through',
+          type: 'select',
+          options: methods.map((m) => [m, m]),
+          // a loan of a product moves no money
+          showIf: kind === 'loan' ? (v) => !String(v.product || '').trim() : undefined,
+        },
+      ]
+    : [];
+
+const fieldsFor = (kind, stock = false, methods = null) =>
   kind === 'credit'
     ? [
         { name: 'person', label: 'Debtor name (who owes me)', required: true, full: true },
@@ -65,6 +80,7 @@ const fieldsFor = (kind, stock = false) =>
           min: 0.01,
           required: true,
         },
+        ...methodField(kind, methods),
         {
           name: 'due_date',
           label: 'Date of payment (when they will pay)',
@@ -115,13 +131,21 @@ const fieldsFor = (kind, stock = false) =>
           required: true,
         },
         ...loanStockFields(stock),
+        ...methodField(kind, methods),
         { name: 'start_date', label: 'Date given', type: 'date', default: todayStr() },
         { name: 'due_date', label: 'Due date (pay by)', type: 'date', required: true },
       ];
 
 /** Loans (money I owe) and Credits (money owed to me) share this page. */
 export default function Debts({ kind, intent, personal = false }) {
-  const { me, money, toast, refresh } = useApp();
+  const { me, money, toast, refresh, shop } = useApp();
+  // business loans / credits record how the money moved (personal ones are not in the cash book)
+  const methods = personal
+    ? null
+    : (shop?.payment_methods || 'Cash')
+        .split(',')
+        .map((m) => m.trim())
+        .filter(Boolean);
   // API path: business = /loans, personal (admin only) = /personal/loans
   const mod = (personal ? 'personal/' : '') + kind + 's';
   const edit = personal || canEdit(me, kind + 's');
@@ -150,7 +174,7 @@ export default function Debts({ kind, intent, personal = false }) {
         title:
           (personal ? 'Add personal ' : 'Add ') +
           (kind === 'loan' ? 'loan (money I owe)' : 'credit (money owed to me)'),
-        fields: fieldsFor(kind, isLoan && !personal && 'add'),
+        fields: fieldsFor(kind, isLoan && !personal && 'add', methods),
         intro:
           kind === 'credit'
             ? `Date given: ${new Date().toLocaleString('en-GB')} (set automatically, can't be changed).`
@@ -163,7 +187,7 @@ export default function Debts({ kind, intent, personal = false }) {
           load();
         },
       }),
-    [kind, mod, toast, load],
+    [kind, mod, toast, load, shop?.payment_methods], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   useEffect(() => {
@@ -232,10 +256,12 @@ export default function Debts({ kind, intent, personal = false }) {
   const openEdit = (d) =>
     setModal({
       title: 'Edit ' + d.person,
-      fields: fieldsFor(kind, isLoan && d.stock_id && d.selling_price !== null && 'edit')
+      fields: fieldsFor(kind, isLoan && d.stock_id && d.selling_price !== null && 'edit', methods)
         .filter(
           (f) => !(d.sale_id && f.name === 'product'), // products given on credit need no description
         )
+        // products given on credit or received on loan move no money
+        .filter((f) => !(f.name === 'method' && (d.sale_id || d.stock_id)))
         .map((f) =>
           d.sale_id && f.name === 'amount'
             ? {
@@ -487,9 +513,16 @@ export default function Debts({ kind, intent, personal = false }) {
 }
 
 function Payments({ mod, kind, debt, edit, onChanged, onClose }) {
-  const { me, money, toast } = useApp();
+  const { me, money, toast, shop } = useApp();
+  // the shop's payment methods (Cash, MOMO CODE, BK Transfer, BPR Transfer): each one is an
+  // account in the dashboard's "Balances by payment method"
+  const methods = (shop?.payment_methods || 'Cash')
+    .split(',')
+    .map((m) => m.trim())
+    .filter(Boolean);
+  const blank = () => ({ amount: '', paid_on: todayStr(), note: '', method: methods[0] || 'Cash' });
   const [list, setList] = useState([]);
-  const [form, setForm] = useState({ amount: '', paid_on: todayStr(), note: '' });
+  const [form, setForm] = useState(blank);
   const [error, setError] = useState('');
 
   const load = useCallback(() => api(`/${mod}/${debt.id}/payments`).then(setList), [mod, debt.id]);
@@ -502,7 +535,7 @@ function Payments({ mod, kind, debt, edit, onChanged, onClose }) {
     setError('');
     try {
       await api(`/${mod}/${debt.id}/payments`, { method: 'POST', body: form });
-      setForm({ amount: '', paid_on: todayStr(), note: '' });
+      setForm(blank());
       toast('Payment recorded');
       load();
       onChanged();
@@ -586,6 +619,18 @@ function Payments({ mod, kind, debt, edit, onChanged, onClose }) {
             value={form.amount}
             onChange={set('amount')}
           />
+          <select
+            required
+            style={{ width: 'auto', minWidth: 150 }}
+            value={form.method}
+            onChange={set('method')}
+            aria-label="Payment method"
+            title={kind === 'loan' ? 'How you paid it back' : 'How the money was received'}
+          >
+            {methods.map((m) => (
+              <option key={m}>{m}</option>
+            ))}
+          </select>
           <input type="date" required value={form.paid_on} onChange={set('paid_on')} />
           <input
             type="text"
@@ -603,17 +648,19 @@ function Payments({ mod, kind, debt, edit, onChanged, onClose }) {
             <tr>
               <th>Date</th>
               <th className="num">Amount</th>
+              <th>Method</th>
               <th>Note</th>
               <th>Recorded by</th>
               <th></th>
             </tr>
           </thead>
           <tbody>
-            {list.length === 0 && <Empty cols={5}>No payments recorded yet.</Empty>}
+            {list.length === 0 && <Empty cols={6}>No payments recorded yet.</Empty>}
             {list.map((p) => (
               <tr key={p.id}>
                 <td>{p.paid_on}</td>
                 <td className="num">{money(p.amount)}</td>
+                <td>{p.method || 'Cash'}</td>
                 <td>{p.note}</td>
                 <td>{p.user_name || '—'}</td>
                 <td className="actions">

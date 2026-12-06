@@ -1386,8 +1386,8 @@ function registerDebtRoutes(kind, scope) {
         const r = db
           .prepare(
             `
-      INSERT INTO debts (kind, person, phone, email, amount, start_date, due_date, notes, scope, user_id, user_name, product, specs, qty, stock_id, given_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now','localtime'))
+      INSERT INTO debts (kind, person, phone, email, amount, start_date, due_date, notes, scope, user_id, user_name, product, specs, qty, stock_id, method, given_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now','localtime'))
     `,
           )
           .run(
@@ -1407,6 +1407,8 @@ function registerDebtRoutes(kind, scope) {
             opt(b.specs),
             qty,
             item?.id ?? null,
+            // cash book: which account the money lent / borrowed went through (not for a product)
+            toStock ? null : (opt(b.method)?.slice(0, 60) ?? null),
           );
         return { d: getDebt(r.lastInsertRowid), item };
       });
@@ -1441,6 +1443,7 @@ function registerDebtRoutes(kind, scope) {
         b.notes || null,
         opt(b.product),
         opt(b.specs),
+        opt(b.method)?.slice(0, 60) ?? null,
         before.id,
       ];
       transaction(() => {
@@ -1449,7 +1452,7 @@ function registerDebtRoutes(kind, scope) {
           repriceCreditSale(sale.id, before, round2(values[3]));
         db.prepare(
           `
-      UPDATE debts SET person=?, phone=?, email=?, amount=?, start_date=?, due_date=?, notes=?, product=?, specs=? WHERE id=?
+      UPDATE debts SET person=?, phone=?, email=?, amount=?, start_date=?, due_date=?, notes=?, product=?, specs=?, method=? WHERE id=?
     `,
         ).run(...values);
       });
@@ -2409,11 +2412,12 @@ app.get('/api/search', (req, res) => {
 
 /* ================= SETTINGS (admin) ================= */
 
-const DEFAULT_PAYMENT_METHODS = 'Cash, MOMO CODE, BK Transfer, Equity Transfer';
+const DEFAULT_PAYMENT_METHODS = 'Cash, MOMO CODE, BK Transfer, BPR Transfer';
 // Shops still on an older built-in list move to the new one (a list the admin typed themselves is kept).
 const OLD_PAYMENT_DEFAULTS = [
   'Cash, M-Pesa, Mixx by Yas, Airtel Money, HaloPesa, Card, Bank transfer',
   'Cash, MTN CODE, Bank Transfer, Pending',
+  'Cash, MOMO CODE, BK Transfer, Equity Transfer', // COCOCE banks with BK and BPR
 ];
 if (OLD_PAYMENT_DEFAULTS.includes(getSetting('payment_methods'))) {
   db.prepare("UPDATE settings SET value = ? WHERE key = 'payment_methods'").run(

@@ -580,6 +580,7 @@ addColumn('shop_otps', 'failed', 'TEXT');
 addColumn('shop_otps', 'channel', "TEXT NOT NULL DEFAULT 'whatsapp'"); // email | whatsapp
 // Cash book (cashbook.js): which account money went through, owner money / transfers, daily counts
 addColumn('payments', 'method', 'TEXT'); // payment method of a credit / loan payment
+addColumn('debts', 'method', 'TEXT'); // how money lent (credit) or borrowed (loan) moved: Cash, MOMO CODE, BK…
 addColumn('purchases', 'payment_method', 'TEXT'); // how the supplier was paid
 db.exec(`CREATE TABLE IF NOT EXISTS cash_moves (
   id         INTEGER PRIMARY KEY AUTOINCREMENT,
