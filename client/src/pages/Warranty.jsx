@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Search, ShieldCheck, ShieldX, Pencil, Trash2 } from 'lucide-react';
-import { api, canEdit, useApp } from '../lib.js';
+import { api, canEdit, useApp, canDelete } from '../lib.js';
 import { Badge, Empty, FormModal } from '../components/ui.jsx';
 import { askConfirm, showAlert } from '../dialog.jsx';
 
@@ -247,9 +247,11 @@ export default function Warranty({ intent }) {
                         <Pencil />
                         Update
                       </button>
-                      <button className="small danger" title="Delete" onClick={() => removeClaim(c)}>
-                        <Trash2 />
-                      </button>
+                      {canDelete(me) && (
+                        <button className="small danger" title="Delete" onClick={() => removeClaim(c)}>
+                          <Trash2 />
+                        </button>
+                      )}
                     </>
                   )}
                 </td>

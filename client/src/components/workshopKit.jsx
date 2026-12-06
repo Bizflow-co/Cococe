@@ -12,7 +12,7 @@ import {
   X,
   MessageCircle,
 } from 'lucide-react';
-import { api, resizeImage } from '../lib.js';
+import { api, canDelete, resizeImage, useApp } from '../lib.js';
 import { askConfirm } from '../dialog.jsx';
 
 /* ---------------- warranty lookup bar ---------------- */
@@ -137,6 +137,7 @@ export function QcChecklist({ items, value, onChange, disabled }) {
 /* ---------------- customer sign-off ---------------- */
 
 export function SignOff({ path, row, defaultName, onSigned, disabled }) {
+  const { me } = useApp();
   const [method, setMethod] = useState('signature');
   const [name, setName] = useState(defaultName || '');
   const [otp, setOtp] = useState('');
@@ -245,7 +246,7 @@ export function SignOff({ path, row, defaultName, onSigned, disabled }) {
           {row.signoff_method === 'otp' ? 'OTP code verified' : 'signature'}
           {row.signoff_signature && <img src={row.signoff_signature} alt="Customer signature" />}
         </div>
-        {!disabled && row.status !== 'completed' && (
+        {!disabled && canDelete(me) && row.status !== 'completed' && (
           <button className="small ghost" onClick={undo}>
             Redo
           </button>

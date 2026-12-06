@@ -19,7 +19,7 @@ import {
   Sparkles,
   MessageCircle,
 } from 'lucide-react';
-import { api, canEdit, canView, isAdmin, useApp } from '../lib.js';
+import { api, canEdit, canView, isAdmin, useApp, canDelete } from '../lib.js';
 import { WarrantyBar, QcChecklist, SignOff, PhotoSlots } from '../components/workshopKit.jsx';
 import { askConfirm } from '../dialog.jsx';
 
@@ -694,7 +694,7 @@ function TicketDrawer({ id, meta, edit, onClose, onChanged, onCreated }) {
 
         <footer className="ws-drawer-foot">
           <p className="error">{error}</p>
-          {id && edit && !done && (
+          {id && edit && canDelete(me) && !done && (
             <button
               className="danger ghost"
               onClick={async () => {
@@ -846,7 +846,7 @@ function PartsQuote({ t, edit, money, me, set, act, dirty, save }) {
                 <td className="num">× {p.qty}</td>
                 <td className="num">{money(p.qty * p.unit_price)}</td>
                 <td>
-                  {edit && (
+                  {edit && canDelete(me) && (
                     <button
                       className="small ghost danger"
                       title="Remove (returns to stock)"

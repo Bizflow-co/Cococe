@@ -9,7 +9,7 @@ import {
   BadgeCheck,
   Undo2,
 } from 'lucide-react';
-import { api, canEdit, dueText, isAdmin, todayStr, useApp } from '../lib.js';
+import { api, canEdit, dueText, isAdmin, todayStr, useApp, canDelete } from '../lib.js';
 import { Badge, Empty, FormModal, Modal } from '../components/ui.jsx';
 import GiveCredit from '../components/GiveCredit.jsx';
 import { askConfirm } from '../dialog.jsx';
@@ -438,7 +438,7 @@ export default function Debts({ kind, intent, personal = false }) {
                       <button className="small" onClick={() => openEdit(d)} title="Edit">
                         <Pencil />
                       </button>
-                      {!d.sale_id && (
+                      {!d.sale_id && canDelete(me) && (
                         <button className="small danger" onClick={() => remove(d)} title="Delete">
                           <Trash2 />
                         </button>
@@ -487,7 +487,7 @@ export default function Debts({ kind, intent, personal = false }) {
 }
 
 function Payments({ mod, kind, debt, edit, onChanged, onClose }) {
-  const { money, toast } = useApp();
+  const { me, money, toast } = useApp();
   const [list, setList] = useState([]);
   const [form, setForm] = useState({ amount: '', paid_on: todayStr(), note: '' });
   const [error, setError] = useState('');
@@ -617,7 +617,7 @@ function Payments({ mod, kind, debt, edit, onChanged, onClose }) {
                 <td>{p.note}</td>
                 <td>{p.user_name || '—'}</td>
                 <td className="actions">
-                  {edit && (
+                  {edit && canDelete(me) && (
                     <button className="small danger" onClick={() => remove(p)}>
                       Remove
                     </button>

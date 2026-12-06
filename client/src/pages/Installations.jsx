@@ -12,7 +12,7 @@ import {
   Clock,
   Sparkles,
 } from 'lucide-react';
-import { api, canEdit, isAdmin, todayStr, useApp } from '../lib.js';
+import { api, canEdit, isAdmin, todayStr, useApp, canDelete } from '../lib.js';
 import { Modal } from '../components/ui.jsx';
 import { QcChecklist, SignOff } from '../components/workshopKit.jsx';
 import { askConfirm } from '../dialog.jsx';
@@ -168,7 +168,7 @@ export default function Installations({ intent }) {
 }
 
 function InstallModal({ id, date, meta, edit, onClose, onChanged }) {
-  const { toast } = useApp();
+  const { me, toast } = useApp();
   const [r, setR] = useState(
     id
       ? null
@@ -397,7 +397,7 @@ function InstallModal({ id, date, meta, edit, onClose, onChanged }) {
 
       <p className="error">{error}</p>
       <div className="row end">
-        {id && edit && !done && (
+        {id && edit && canDelete(me) && !done && (
           <button
             className="danger ghost"
             onClick={async () => {

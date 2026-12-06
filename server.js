@@ -80,6 +80,7 @@ import {
   loginSucceeded,
   hitLimit,
   limitWait,
+  canDelete,
 } from './auth.js';
 
 const app = express();
@@ -625,6 +626,14 @@ app.get(
 );
 
 app.use('/api', requireAuth);
+// Sellers and technicians may not delete or void anything (their own chat messages excepted).
+app.use('/api', (req, res, next) => {
+  const path = req.originalUrl.split('?')[0];
+  const isVoid = req.method === 'POST' && /^\/api\/sales\/\d+\/void$/.test(path);
+  if ((req.method === 'DELETE' || isVoid) && !path.startsWith('/api/chat/') && !canDelete(req.user))
+    return res.status(403).json({ error: 'Only the admin or an accountant can delete or void' });
+  next();
+});
 
 app.get('/api/me', (req, res) => res.json({ ...req.user, features: getFeatures() }));
 

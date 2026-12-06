@@ -22,6 +22,7 @@ import {
   useApp,
   CONDITION_LABEL,
   formatMoney,
+  canDelete,
 } from '../lib.js';
 import { Badge, Empty, FormModal, Modal } from '../components/ui.jsx';
 import { printList, esc } from '../printList.js';
@@ -730,9 +731,11 @@ export default function Stock({ intent }) {
                       <button className="small" onClick={() => openEdit(s)} title="Edit">
                         <Pencil />
                       </button>
-                      <button className="small danger" onClick={() => remove(s)} title="Delete">
-                        <Trash2 />
-                      </button>
+                      {canDelete(me) && (
+                        <button className="small danger" onClick={() => remove(s)} title="Delete">
+                          <Trash2 />
+                        </button>
+                      )}
                     </>
                   )}
                 </td>

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Plus, Pencil, Trash2 } from 'lucide-react';
-import { api, canEdit, todayStr, useApp } from '../lib.js';
+import { api, canEdit, todayStr, useApp, canDelete } from '../lib.js';
 import { Empty, FormModal } from '../components/ui.jsx';
 import { askConfirm } from '../dialog.jsx';
 
@@ -165,17 +165,19 @@ export default function Expenses({ intent, personal = false }) {
                       >
                         <Pencil />
                       </button>
-                      <button
-                        className="small danger"
-                        title="Delete"
-                        onClick={async () => {
-                          if (!await askConfirm('Delete this expense?')) return;
-                          await api(`${base}/${r.id}`, { method: 'DELETE' });
-                          load();
-                        }}
-                      >
-                        <Trash2 />
-                      </button>
+                      {canDelete(me) && (
+                        <button
+                          className="small danger"
+                          title="Delete"
+                          onClick={async () => {
+                            if (!await askConfirm('Delete this expense?')) return;
+                            await api(`${base}/${r.id}`, { method: 'DELETE' });
+                            load();
+                          }}
+                        >
+                          <Trash2 />
+                        </button>
+                      )}
                     </>
                   ) : null}
                 </td>

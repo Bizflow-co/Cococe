@@ -42,6 +42,8 @@ export const canSeeCost = (me) => isAdmin(me) || Boolean(me?.see_cost);
 export const canSeePrice = (me) => isAdmin(me) || me?.see_price !== false;
 export const canView = (me, m) => isAdmin(me) || ['view', 'edit'].includes(me?.permissions?.[m]);
 export const canEdit = (me, m) => isAdmin(me) || me?.permissions?.[m] === 'edit';
+/** Deleting and voiding (anything) is for the admin and accountants only. */
+export const canDelete = (me) => isAdmin(me) || me?.staff_type === 'accountant';
 /** Printing and exporting the stock list: admins and accountants only. */
 export const canExportStock = (me) => isAdmin(me) || me?.staff_type === 'accountant';
 /** Is an optional shop feature switched on by the admin? */

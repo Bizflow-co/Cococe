@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Check, FileText, Pencil, Plus, Printer, Trash2, Undo2, Upload } from 'lucide-react';
-import { api, canEdit, isAdmin, todayStr, useApp } from '../lib.js';
+import { api, canEdit, isAdmin, todayStr, useApp, canDelete } from '../lib.js';
 import { Empty, FormModal } from '../components/ui.jsx';
 import { askConfirm } from '../dialog.jsx';
 import PayrollImportModal from './PayrollImportModal.jsx';
@@ -546,22 +546,24 @@ export default function Payroll({ intent }) {
                             >
                               <Check />
                             </button>
-                            <button
-                              className="small danger"
-                              title="Delete payroll entry"
-                              aria-label={`Delete payroll entry for ${row.employee_name}`}
-                              onClick={async () => {
-                                if (!await askConfirm('Delete this payroll entry?')) return;
-                                try {
-                                  await api(`/payroll/${row.id}`, { method: 'DELETE' });
-                                  load();
-                                } catch (e) {
-                                  toast(e.message);
-                                }
-                              }}
-                            >
-                              <Trash2 />
-                            </button>
+                            {canDelete(me) && (
+                              <button
+                                className="small danger"
+                                title="Delete payroll entry"
+                                aria-label={`Delete payroll entry for ${row.employee_name}`}
+                                onClick={async () => {
+                                  if (!await askConfirm('Delete this payroll entry?')) return;
+                                  try {
+                                    await api(`/payroll/${row.id}`, { method: 'DELETE' });
+                                    load();
+                                  } catch (e) {
+                                    toast(e.message);
+                                  }
+                                }}
+                              >
+                                <Trash2 />
+                              </button>
+                            )}
                           </>
                         ) : (
                           <button
@@ -666,26 +668,28 @@ export default function Payroll({ intent }) {
                               <Check />
                             </button>
                           )}
-                          <button
-                            className="small danger"
-                            title="Delete M-expense"
-                            aria-label={`Delete M-expense: ${row.description}`}
-                            onClick={async () => {
-                              const message =
-                                row.status === 'paid'
-                                  ? 'Delete this M-expense and its linked business expense?'
-                                  : 'Delete this M-expense?';
-                              if (!await askConfirm(message)) return;
-                              try {
-                                await api(`/payroll/m-expenses/${row.id}`, { method: 'DELETE' });
-                                await load();
-                              } catch (e) {
-                                toast(e.message);
-                              }
-                            }}
-                          >
-                            <Trash2 />
-                          </button>
+                          {canDelete(me) && (
+                            <button
+                              className="small danger"
+                              title="Delete M-expense"
+                              aria-label={`Delete M-expense: ${row.description}`}
+                              onClick={async () => {
+                                const message =
+                                  row.status === 'paid'
+                                    ? 'Delete this M-expense and its linked business expense?'
+                                    : 'Delete this M-expense?';
+                                if (!await askConfirm(message)) return;
+                                try {
+                                  await api(`/payroll/m-expenses/${row.id}`, { method: 'DELETE' });
+                                  await load();
+                                } catch (e) {
+                                  toast(e.message);
+                                }
+                              }}
+                            >
+                              <Trash2 />
+                            </button>
+                          )}
                         </>
                       )}
                     </td>

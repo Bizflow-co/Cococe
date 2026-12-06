@@ -15,7 +15,7 @@ import {
   RotateCcw,
   UserRound,
 } from 'lucide-react';
-import { api, canEdit, isAdmin, useApp } from '../lib.js';
+import { api, canEdit, isAdmin, useApp, canDelete } from '../lib.js';
 import { Badge, Empty, FormModal, Modal } from '../components/ui.jsx';
 import { askConfirm } from '../dialog.jsx';
 
@@ -328,7 +328,7 @@ function OrdersList({ onRequests }) {
                       <Pencil />
                     </button>
                   )}
-                  {edit && ['new', 'completed', 'cancelled'].includes(o.status) && (
+                  {edit && canDelete(me) && ['new', 'completed', 'cancelled'].includes(o.status) && (
                     <button className="small danger" title="Delete" onClick={() => removeOrder(o)}>
                       <Trash2 />
                     </button>

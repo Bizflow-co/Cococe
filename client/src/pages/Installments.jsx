@@ -11,7 +11,7 @@ import {
   IdCard,
   Trash2,
 } from 'lucide-react';
-import { api, canEdit, todayStr, useApp } from '../lib.js';
+import { api, canEdit, todayStr, useApp, canDelete } from '../lib.js';
 import { Badge, Empty, FormModal, Modal } from '../components/ui.jsx';
 import InstallmentForm, { ID_TYPE_LABEL } from '../components/InstallmentForm.jsx';
 import { InstallmentAgreement, InstallmentReceipt } from '../components/InstallmentDocs.jsx';
@@ -251,7 +251,7 @@ export default function Installments({ intent }) {
                       <Pencil />
                     </button>
                   )}
-                  {edit && (
+                  {edit && canDelete(me) && (
                     <button className="small danger" onClick={() => removePlan(p)} title="Delete">
                       <Trash2 />
                     </button>

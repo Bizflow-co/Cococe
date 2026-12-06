@@ -12,7 +12,7 @@ import {
   PackageCheck,
   Building2,
 } from 'lucide-react';
-import { api, canEdit, hasFeature, isAdmin, todayStr, useApp } from '../lib.js';
+import { api, canEdit, hasFeature, isAdmin, todayStr, useApp, canDelete } from '../lib.js';
 import { Empty, Modal, ImageField } from '../components/ui.jsx';
 import {
   InvoiceSheet,
@@ -361,7 +361,7 @@ function DocumentsPage({ kind, intent }) {
                 }
               : undefined
           }
-          onDelete={edit ? () => remove(view) : undefined}
+          onDelete={edit && canDelete(me) ? () => remove(view) : undefined}
           onConvert={
             ownBook && isPf && hasFeature(me, 'sales') && canEdit(me, 'sales') && !view.sale_id
               ? () => {

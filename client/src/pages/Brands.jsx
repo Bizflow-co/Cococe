@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Plus, Pencil, Trash2, Search } from 'lucide-react';
-import { api, canEdit, useApp } from '../lib.js';
+import { api, canEdit, useApp, canDelete } from '../lib.js';
 import { FormModal } from '../components/ui.jsx';
 import { askConfirm } from '../dialog.jsx';
 
@@ -154,9 +154,11 @@ export default function Brands({ intent }) {
                   <Pencil />
                   Edit
                 </button>
-                <button className="small danger" onClick={() => remove(b)} title="Delete">
-                  <Trash2 />
-                </button>
+                {canDelete(me) && (
+                  <button className="small danger" onClick={() => remove(b)} title="Delete">
+                    <Trash2 />
+                  </button>
+                )}
               </div>
             )}
           </article>

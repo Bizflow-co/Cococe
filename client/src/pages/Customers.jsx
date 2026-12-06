@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Search, Plus, Pencil, Trash2 } from 'lucide-react';
-import { api, canEdit, useApp } from '../lib.js';
+import { api, canEdit, useApp, canDelete } from '../lib.js';
 import { Badge, Empty, FormModal, Modal } from '../components/ui.jsx';
 import { askConfirm } from '../dialog.jsx';
 
@@ -133,9 +133,11 @@ export default function Customers({ intent }) {
                       >
                         <Pencil />
                       </button>
-                      <button className="small danger" title="Delete" onClick={() => remove(c)}>
-                        <Trash2 />
-                      </button>
+                      {canDelete(me) && (
+                        <button className="small danger" title="Delete" onClick={() => remove(c)}>
+                          <Trash2 />
+                        </button>
+                      )}
                     </>
                   )}
                 </td>

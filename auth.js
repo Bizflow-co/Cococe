@@ -22,6 +22,8 @@ export const MODULES = [
   'repairs',
   'installations', // workshop
 ];
+/** Deleting and voiding (anything) is for the admin and accountants only. */
+export const canDelete = (u) => u?.role === 'admin' || u?.staff_type === 'accountant';
 export const LEVELS = ['none', 'view', 'edit'];
 export const STAFF_TYPES = ['accountant', 'seller', 'technician'];
 export const staffTypeOf = (v) => (STAFF_TYPES.includes(v) ? v : null);

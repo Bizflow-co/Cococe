@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Plus, Pencil, Trash2, Search } from 'lucide-react';
-import { api, canEdit, todayStr, useApp } from '../lib.js';
+import { api, canEdit, todayStr, useApp, canDelete } from '../lib.js';
 import { Badge, Empty, FormModal, Modal } from '../components/ui.jsx';
 import { askConfirm, showAlert } from '../dialog.jsx';
 
@@ -166,13 +166,15 @@ export default function Purchases({ intent }) {
                         >
                           <Pencil />
                         </button>
-                        <button
-                          className="small danger"
-                          title="Delete"
-                          onClick={() => removePurchase(p)}
-                        >
-                          <Trash2 />
-                        </button>
+                        {canDelete(me) && (
+                          <button
+                            className="small danger"
+                            title="Delete"
+                            onClick={() => removePurchase(p)}
+                          >
+                            <Trash2 />
+                          </button>
+                        )}
                       </td>
                     )}
                   </tr>
@@ -230,18 +232,20 @@ export default function Purchases({ intent }) {
                           >
                             <Pencil />
                           </button>
-                          <button
-                            className="small danger"
-                            title="Delete"
-                            onClick={async () => {
-                              if (!await askConfirm(`Delete supplier ${s.name}? Purchase history is kept.`))
-                                return;
-                              await api('/suppliers/' + s.id, { method: 'DELETE' });
-                              load();
-                            }}
-                          >
-                            <Trash2 />
-                          </button>
+                          {canDelete(me) && (
+                            <button
+                              className="small danger"
+                              title="Delete"
+                              onClick={async () => {
+                                if (!await askConfirm(`Delete supplier ${s.name}? Purchase history is kept.`))
+                                  return;
+                                await api('/suppliers/' + s.id, { method: 'DELETE' });
+                                load();
+                              }}
+                            >
+                              <Trash2 />
+                            </button>
+                          )}
                         </>
                       )}
                     </td>
