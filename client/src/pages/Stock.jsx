@@ -21,6 +21,7 @@ import {
   canSeePrice,
   useApp,
   CONDITION_LABEL,
+  formatMoney,
 } from '../lib.js';
 import { Badge, Empty, FormModal, Modal } from '../components/ui.jsx';
 import { printList, esc } from '../printList.js';
@@ -394,7 +395,9 @@ export function useItemFields(editing) {
 }
 
 export default function Stock({ intent }) {
-  const { me, money, toast, refresh, feature, shop } = useApp();
+  const { me, money, currency, toast, refresh, feature, shop } = useApp();
+  // Like Smarthub: plain amounts in the table, the currency once in the note under it.
+  const amount = (n) => formatMoney(n);
   const edit = canEdit(me, 'stock');
   const [rows, setRows] = useState([]);
   const [q, setQ] = useState('');
@@ -687,11 +690,11 @@ export default function Stock({ intent }) {
                 <td className="num">
                   {s.quantity} {s.unit}
                 </td>
-                {showCost && <td className="num">{money(s.cost_price)}</td>}
-                {showPrice && <td className="num">{money(s.unit_price)}</td>}
+                {showCost && <td className="num">{amount(s.cost_price)}</td>}
+                {showPrice && <td className="num">{amount(s.unit_price)}</td>}
                 {showValue && (
                   <td className="num">
-                    {money(s.quantity * ((showCost ? s.cost_price : s.unit_price) || 0))}
+                    {amount(s.quantity * ((showCost ? s.cost_price : s.unit_price) || 0))}
                   </td>
                 )}
                 <td>
@@ -738,9 +741,10 @@ export default function Stock({ intent }) {
           </tbody>
         </table>
       </div>
-      {showCost && (
+      {(showCost || currency) && (
         <p className="hint" style={{ marginTop: 8 }}>
-          Stock value uses purchase price.
+          {currency && `Amounts in ${currency}. `}
+          {showCost && 'Stock value uses purchase price.'}
         </p>
       )}
       {modal && <FormModal {...modal} onClose={() => setModal(null)} />}
