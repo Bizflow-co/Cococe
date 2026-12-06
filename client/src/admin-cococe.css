@@ -1,261 +1,86 @@
 /* =====================================================================
    COCOCE admin dashboard (/admin), loaded last.
-   Layout of the original dashboard (light sidebar, rounded cards, dark
-   welcome banner) in the COCOCE storefront colours:
+   The dashboard keeps the same layout as the Smarthub Ltd dashboard
+   (the base style.css: light sidebar, rounded shadowed cards, dark
+   welcome banner); only the colours and font are COCOCE's:
    red #ED1C24 (active menu, buttons, links) · charcoal #262626 (text,
-   banner) · white cards on a soft grey page · Poppins headings.
+   banner) · white cards on a soft grey page · Poppins.
    ===================================================================== */
 
 :root {
-  --bg: #f2f2f4;
+  --bg: #f0f0f2;
   --surface: #f7f7f8;
   --card: #ffffff;
   --text: #262626;
   --muted: #7a7a80;
-  --border: #e9e9ec;
+  --border: #e8e8eb;
   --primary: #ed1c24;
   --primary-soft: #fdeced;
+  --ok-soft: #e7f6ec;
+  --warn: #d97706;
+  --warn-soft: #fff4e0;
+  --bad: #dc2626;
+  --bad-soft: #fdecec;
   --info: #262626;
-  --info-soft: #f2f2f4;
+  --info-soft: #f0f0f2;
   --c-blue: #ed1c24;
-  --c-sky: #262626;
-  --c-teal: #9a9aa0;
-  --c-pink: #ed1c24;
+  --c-orange: #f5a524;
   --radius: 18px;
-  --shadow: 0 1px 2px rgba(38, 38, 38, 0.04), 0 4px 16px rgba(38, 38, 38, 0.05);
+  --shadow: 0 1px 2px rgba(38, 38, 38, 0.04), 0 4px 16px rgba(38, 38, 38, 0.04);
   --dash-ink: #262626;
   --dash-accent: #ed1c24;
-  --dash-line: #e9e9ec;
+  --dash-line: #e8e8eb;
 }
 
 .shell {
   font-family: Poppins, Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
 }
-.shell h1,
-.shell h2,
-.shell h3,
-.shell .kpi .value {
-  font-family: Poppins, Inter, system-ui, sans-serif;
+
+/* sidebar: COCOCE mark in the white tile, name beside it */
+.shell .brand {
+  color: var(--text);
+  letter-spacing: -0.01em;
 }
-.shell a {
-  color: var(--primary);
+.shell .side-nav button.active {
+  box-shadow: 0 8px 20px rgba(237, 28, 36, 0.35);
+}
+.shell .side-nav button:hover,
+.shell .side-link:hover {
+  background: #ececee;
 }
 
-/* ------------------------------ sidebar ------------------------------ */
-.shell .sidebar {
-  background: #fff;
-  color: var(--text);
-  border-right: 1px solid var(--border);
-}
-.shell .sidebar .mx-brand {
-  padding: 2px 8px 18px;
-}
-.shell .sidebar .mx-brand img {
-  width: auto;
-  height: 46px;
-  max-width: 100%;
-}
-.shell .sidebar .side-label {
-  color: #9a9aa0;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-.shell .sidebar .side-nav button,
-.shell .sidebar .side-link {
-  color: #4a4a50;
-  border-radius: 14px;
-}
-.shell .sidebar .side-nav button svg,
-.shell .sidebar .side-link svg {
-  color: #a0a0a6;
-}
-.shell .sidebar .side-nav button:hover,
-.shell .sidebar .side-link:hover {
-  background: #f4f4f5;
-  color: var(--text);
-}
-.shell .sidebar .side-nav button.active {
-  background: var(--primary);
-  color: #fff;
-  font-weight: 600;
-  box-shadow: 0 8px 20px rgba(237, 28, 36, 0.32);
-}
-.shell .sidebar .side-nav button.active svg {
-  color: #fff;
-}
-.shell .sidebar .side-nav.personal button.active {
-  background: var(--personal);
-  box-shadow: none;
-}
-.shell .sidebar .side-nav button.active .count {
-  background: #fff;
-  color: var(--primary);
-}
-.shell .sidebar .ws-switch {
-  background: #f0f0f2;
-  border-radius: 14px;
-}
-.shell .sidebar .ws-switch button {
-  color: #5a5a60;
-  border-radius: 11px;
-}
-.shell .sidebar .ws-switch button.on {
-  background: #fff;
-  color: var(--text);
-  box-shadow: 0 1px 3px rgba(38, 38, 38, 0.12);
-}
-.shell .sidebar .ws-switch button.on svg {
-  color: var(--primary);
-}
-.shell .sidebar .side-panel {
-  background: #fafafa;
-  color: var(--text);
-  border: 1px solid var(--border);
-  border-radius: 16px;
-  box-shadow: none;
-}
-.shell .sidebar .side-panel h4,
-.shell .sidebar .side-panel .meta,
-.shell .sidebar .side-panel .empty-mini,
-.shell .sidebar .lock-note {
-  color: var(--muted);
-}
-.shell .sidebar .side-panel li {
-  border-bottom-color: var(--border);
-}
-@media (max-width: 900px) {
-  .shell .sidebar .side-panel {
-    background: #fafafa;
-  }
-}
-
-/* ------------------------------ top bar ------------------------------ */
-.shell .topbar {
-  background: #fff;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow);
-}
-.shell .search input {
-  background: #f4f4f5;
-  box-shadow: none;
-}
-
-/* ------------------ dashboard welcome banner (charcoal) ------------------ */
+/* dashboard welcome banner: charcoal instead of dark green */
 .shell .page-head.dashboard-page-head {
-  position: relative;
-  overflow: hidden;
-  min-height: 112px;
-  padding: 22px 26px;
-  margin: 4px 0 18px;
-  border: 0;
-  border-radius: 20px;
-  background:
-    radial-gradient(420px 220px at 100% 0%, rgba(237, 28, 36, 0.55), transparent 70%),
-    radial-gradient(260px 160px at 70% 120%, rgba(237, 28, 36, 0.25), transparent 70%),
-    #262626;
-  color: #fff;
-  box-shadow: 0 12px 28px rgba(38, 38, 38, 0.18);
-}
-.shell .page-head.dashboard-page-head::after {
-  content: '';
-  display: block;
-  position: absolute;
-  right: -60px;
-  bottom: -90px;
-  width: 220px;
-  height: 220px;
-  border-radius: 50%;
-  border: 34px solid rgba(255, 255, 255, 0.06);
-  pointer-events: none;
-}
-.shell .page-head.dashboard-page-head > * {
-  position: relative;
-  z-index: 1;
-}
-.shell .page-head.dashboard-page-head h1 {
-  font-size: clamp(26px, 3vw, 34px);
-  letter-spacing: -0.03em;
-  color: #fff;
+  border-color: #262626;
+  background: #262626;
+  box-shadow: 0 10px 24px rgba(38, 38, 38, 0.14);
 }
 .shell .page-head.dashboard-page-head p {
   color: #d6d6d6;
 }
-.shell .page-head.dashboard-page-head .chip {
-  background: rgba(255, 255, 255, 0.1);
-  color: #fff;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-}
-.shell .page-head.dashboard-page-head .chip svg {
-  color: #fff;
-}
 .shell .page-head.dashboard-page-head .fab {
-  background: #fff;
   color: #262626;
 }
 .shell .page-head.dashboard-page-head .fab:hover,
 .shell .page-head.dashboard-page-head .fab:focus-visible {
-  background: #f1f1f1;
+  background: #f4f4f5;
   color: var(--primary);
 }
 
-/* ------------------------- buttons and accents ------------------------- */
-.shell .mx-head-btn {
-  border-radius: 999px;
-  background: var(--primary);
-  box-shadow: 0 8px 18px rgba(237, 28, 36, 0.3);
-}
-.shell .mx-head-btn:hover {
-  background: #c8141b;
-}
+/* red glows (the base used the old green) */
 .shell .fab {
-  background: var(--primary);
-  box-shadow: 0 8px 20px rgba(237, 28, 36, 0.35);
+  box-shadow: 0 8px 20px rgba(237, 28, 36, 0.4);
 }
 .shell .fab:hover,
 .shell .fab:focus-visible {
-  background: #fff;
-  color: var(--primary);
-}
-.shell button.primary {
-  background: var(--primary);
-  border-radius: 999px;
-}
-.shell button.primary:hover {
-  background: #c8141b;
+  box-shadow: 0 12px 24px rgba(237, 28, 36, 0.3);
 }
 .shell .dashboard .period-nav button:hover:not(:disabled) {
   background: var(--primary-soft);
   color: var(--primary);
 }
 
-/* ------------------------------ cards ------------------------------ */
-.shell .card,
-.shell .table-wrap {
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow);
-}
-.shell th {
-  background: #f6f6f7;
-  color: #6a6a70;
-}
-.shell tbody tr:nth-child(even) {
-  background: #fbfbfb;
-}
-.shell tbody tr:hover {
-  background: #f6f6f7;
-}
-.shell tfoot td {
-  background: #f6f6f7;
-}
-.shell .kpi .label {
-  color: #5a5a60;
-}
-
-/* old sign-in page (idle / pending screens): logo on a white tile over the dark art */
+/* old sign-in page (first owner account): logo on a white tile over the dark art */
 .auth-art .mx-brand {
   background: #fff;
   border-radius: 14px;

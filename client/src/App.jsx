@@ -576,8 +576,11 @@ export default function App() {
     <AppContext.Provider value={ctx}>
       <div className="shell">
         <aside className={`sidebar ${sideOpen ? 'open' : ''}`}>
-          <div className="brand mx-brand">
-            <img src="/cococe-logo.png" alt="COCOCE LTD" />
+          <div className="brand">
+            <span className="brand-mark">
+              <img src="/cococe-mark.png" alt="" />
+            </span>
+            COCOCE Ltd
           </div>
 
           {isAdmin(me) && (
@@ -733,15 +736,6 @@ export default function App() {
                   year: 'numeric',
                 })}
               </span>
-              {activeTab === 'dashboard' && canEdit(me, 'proformas') && (
-                <button
-                  className="mx-head-btn"
-                  onClick={() => go('proformas', { action: 'add' })}
-                >
-                  <FileText />
-                  New proforma
-                </button>
-              )}
               {quickAdd.length > 0 && (
                 <QuickAdd
                   items={quickAdd}
