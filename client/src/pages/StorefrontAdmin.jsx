@@ -1,0 +1,545 @@
+import { useCallback, useEffect, useState } from 'react';
+import {
+  Search,
+  Plus,
+  Pencil,
+  ExternalLink,
+  Image as ImageIcon,
+  Store,
+  EyeOff,
+  AlertTriangle,
+  PackageX,
+  UploadCloud,
+  Zap,
+  Star,
+  FileText,
+  ShieldCheck,
+} from 'lucide-react';
+import { api, canEdit, isAdmin, useApp } from '../lib.js';
+import { Badge, Empty, FormModal, Modal } from '../components/ui.jsx';
+import { useItemFields } from './Stock.jsx';
+import { askConfirm } from '../dialog.jsx';
+
+/** Business › Storefront: choose which stock items customers see on the online store. */
+export default function StorefrontAdmin({ intent }) {
+  const { me, money, toast, refresh, shop, reloadMe } = useApp();
+  const [auto, setAuto] = useState(shop?.store_auto !== false);
+  const [codes, setCodes] = useState(Boolean(shop?.customer_codes));
+  useEffect(() => {
+    setAuto(shop?.store_auto !== false);
+    setCodes(Boolean(shop?.customer_codes));
+  }, [shop]);
+  const edit = canEdit(me, 'storefront');
+  const [rows, setRows] = useState([]);
+  const [q, setQ] = useState('');
+  const [filter, setFilter] = useState('');
+  const [modal, setModal] = useState(null);
+  const [busy, setBusy] = useState(null);
+  const addFields = useItemFields(false);
+
+  const load = useCallback(() => {
+    refresh();
+    return api('/stock')
+      .then(setRows)
+      .catch((e) => toast(e.message));
+  }, [toast, refresh]);
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const openAdd = useCallback(
+    () =>
+      setModal({
+        title: 'Add product to the store',
+        intro:
+          'The product is added to your stock and, with “Show on online store” ticked, appears on the storefront straight away.',
+        fields: addFields,
+        initial: { on_store: true },
+        onSave: async (d) => {
+          await api('/stock', { method: 'POST', body: d });
+          toast('Product added');
+          load();
+        },
+      }),
+    [addFields, toast, load],
+  );
+
+  useEffect(() => {
+    if (!intent) return;
+    if (intent.q) setQ(intent.q);
+    if (intent.action === 'add' && edit) openAdd();
+  }, [intent]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function toggle(item, field = 'on_store') {
+    setBusy(item.id);
+    try {
+      const after = await api(`/stock/${item.id}/store`, {
+        method: 'PUT',
+        body: { [field]: !item[field] },
+      });
+      setRows((r) => r.map((x) => (x.id === item.id ? after : x)));
+      toast(
+        field === 'featured'
+          ? after.featured
+            ? `${item.name} is featured on the store`
+            : `${item.name} is no longer featured`
+          : after.on_store
+            ? `${item.name} is now on the store`
+            : `${item.name} is hidden from the store`,
+      );
+    } catch (e) {
+      toast(e.message);
+    }
+    setBusy(null);
+  }
+  const [pagesOpen, setPagesOpen] = useState(false);
+
+  const openEdit = (item) =>
+    setModal({
+      title: 'Store listing · ' + item.name,
+      initial: item,
+      fields: [
+        { name: 'image', label: 'Photo', type: 'image', full: true, imageMax: 720 },
+        {
+          name: 'store_description',
+          label: 'Description for customers',
+          type: 'textarea',
+          rows: 5,
+          full: true,
+        },
+      ],
+      onSave: async (d) => {
+        const body = { store_description: d.store_description };
+        if ((d.image || '') !== (item.image || '')) body.image = d.image || '';
+        await api(`/stock/${item.id}/store`, { method: 'PUT', body });
+        toast('Listing updated');
+        load();
+      },
+    });
+
+  async function bulk(on) {
+    const hidden = rows.filter((r) => !r.on_store);
+    const msg = on
+      ? `Show all ${hidden.length} hidden product(s) on the online store? Products without a selling price stay hidden.`
+      : 'Hide ALL products from the online store? Customers will see an empty store.';
+    if (!await askConfirm(msg)) return;
+    setBusy('bulk');
+    try {
+      const r = await api('/stock/store-bulk', { method: 'PUT', body: { on_store: on } });
+      const skip = r.skipped.length
+        ? ` · ${r.skipped.length} skipped (no selling price): ${r.skipped.map((x) => x.name).join(', ')}`
+        : '';
+      toast(
+        (on ? `${r.changed} product(s) now on the store` : `${r.changed} product(s) hidden`) + skip,
+      );
+      load();
+    } catch (e) {
+      toast(e.message);
+    }
+    setBusy(null);
+  }
+
+  async function toggleAuto() {
+    const next = !auto;
+    setAuto(next);
+    try {
+      await api('/settings', { method: 'PUT', body: { store_auto: next } });
+      toast(
+        next ? 'New products will go on the store automatically' : 'New products will start hidden',
+      );
+      reloadMe?.();
+    } catch (e) {
+      setAuto(!next);
+      toast(e.message);
+    }
+  }
+
+  // customers' 6-digit sign-in codes by email (off: email + password only)
+  async function toggleCodes() {
+    const next = !codes;
+    setCodes(next);
+    try {
+      await api('/settings', { method: 'PUT', body: { customer_codes: next } });
+      toast(next ? 'Customers now get a sign-in code by email' : 'Customers sign in with email and password only');
+      reloadMe?.();
+    } catch (e) {
+      setCodes(!next);
+      toast(e.message);
+    }
+  }
+
+  const live = rows.filter((r) => r.on_store);
+  const hiddenCount = rows.filter((r) => !r.on_store).length;
+  const noPrice = rows.filter((r) => !r.on_store && !(r.unit_price > 0)).length;
+  const shown = rows.filter(
+    (s) =>
+      (!filter ||
+        (filter === 'live'
+          ? s.on_store
+          : filter === 'hidden'
+            ? !s.on_store
+            : filter === 'featured'
+              ? s.featured
+              : s.status === filter)) &&
+      (!q ||
+        [s.name, s.sku, s.category, s.brand, s.model].some((x) =>
+          (x || '').toLowerCase().includes(q.toLowerCase()),
+        )),
+  );
+
+  return (
+    <section>
+      <div className="grid kpis">
+        <Kpi
+          icon={Store}
+          tone="ok"
+          label="Live on store"
+          value={live.length}
+          note="Customers can see these"
+        />
+        <Kpi
+          icon={EyeOff}
+          label="Hidden"
+          value={rows.length - live.length}
+          note="In your stock, not listed"
+        />
+        <Kpi
+          icon={AlertTriangle}
+          tone="warn"
+          label="Low stock (listed)"
+          value={live.filter((r) => r.status === 'low').length}
+          note="Shown as “Only N left”"
+        />
+        <Kpi
+          icon={PackageX}
+          tone="bad"
+          label="Out of stock (listed)"
+          value={live.filter((r) => r.status === 'out').length}
+          note="Shown, but can't be ordered"
+        />
+      </div>
+
+      {edit && (
+        <div className="card push-bar">
+          <span className="ico tone-ok">
+            <UploadCloud />
+          </span>
+          <div className="grow">
+            <b>
+              {hiddenCount === 0
+                ? 'Everything in your stock is on the store'
+                : `${hiddenCount} product(s) are not on the store yet`}
+            </b>
+            <small>
+              {noPrice > 0
+                ? `${noPrice} of them have no selling price and will stay hidden until you add one in Stock.`
+                : 'Push all of them to the store in one click, or switch products on one by one below.'}
+            </small>
+          </div>
+          <div className="push-actions">
+            {hiddenCount > noPrice && (
+              <button className="primary" disabled={busy === 'bulk'} onClick={() => bulk(true)}>
+                <UploadCloud />
+                Show all on store
+              </button>
+            )}
+            {live.length > 0 && (
+              <button disabled={busy === 'bulk'} onClick={() => bulk(false)}>
+                <EyeOff />
+                Hide all
+              </button>
+            )}
+          </div>
+          {isAdmin(me) && (
+            <label className="push-auto">
+              <button
+                type="button"
+                role="switch"
+                aria-checked={auto}
+                className={`switch-btn ${auto ? 'on' : ''}`}
+                onClick={toggleAuto}
+              >
+                <span />
+              </button>
+              <span>
+                <Zap />
+                List new products automatically
+                <small>New items with a selling price go straight onto the store</small>
+              </span>
+            </label>
+          )}
+          {isAdmin(me) && (
+            <label className="push-auto">
+              <button
+                type="button"
+                role="switch"
+                aria-checked={codes}
+                className={`switch-btn ${codes ? 'on' : ''}`}
+                onClick={toggleCodes}
+              >
+                <span />
+              </button>
+              <span>
+                <ShieldCheck />
+                Sign-in codes for customers
+                <small>
+                  Customers get a 6-digit code by email to register and sign in. Off: email and
+                  password only.
+                </small>
+              </span>
+            </label>
+          )}
+        </div>
+      )}
+
+      <div className="toolbar">
+        <div className="search-inline">
+          <Search />
+          <input
+            type="search"
+            placeholder="Search products…"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+          />
+        </div>
+        <select value={filter} onChange={(e) => setFilter(e.target.value)}>
+          <option value="">All products</option>
+          <option value="live">On the store</option>
+          <option value="hidden">Hidden</option>
+          <option value="featured">Featured</option>
+          <option value="low">Low stock</option>
+          <option value="out">Out of stock</option>
+        </select>
+        <a className="btn-link" href="/" target="_blank" rel="noreferrer">
+          <ExternalLink />
+          View store
+        </a>
+        <button onClick={() => setPagesOpen(true)}>
+          <FileText />
+          Store pages
+        </button>
+        {canEdit(me, 'stock') && (
+          <button className="primary" onClick={openAdd}>
+            <Plus />
+            Add product
+          </button>
+        )}
+      </div>
+
+      <div className="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Product</th>
+              <th>Category</th>
+              <th className="num">Price</th>
+              <th>Stock</th>
+              <th>Listing</th>
+              <th>On store</th>
+              <th title="Featured products show first in the store's Hot picks">Featured</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {shown.length === 0 && <Empty cols={8}>No products here yet.</Empty>}
+            {shown.map((s) => (
+              <tr key={s.id}>
+                <td>
+                  <span style={{ display: 'flex', alignItems: 'center' }}>
+                    {s.image ? (
+                      <img className="item-thumb" src={s.image} alt="" />
+                    ) : (
+                      <span className="item-thumb empty-thumb">
+                        <ImageIcon />
+                      </span>
+                    )}
+                    <span>
+                      <b>{s.name}</b>
+                      <span className="sub">
+                        {[s.brand, s.model, s.sku].filter(Boolean).join(' · ')}
+                      </span>
+                    </span>
+                  </span>
+                </td>
+                <td>{s.category}</td>
+                <td className="num">{money(s.unit_price)}</td>
+                <td>
+                  <Badge status={s.status} />{' '}
+                  <span className="sub">
+                    {s.quantity} {s.unit}
+                  </span>
+                </td>
+                <td>
+                  {!s.image && <span className="tag warn-tag">No photo</span>}
+                  {!s.store_description && <span className="tag">No description</span>}
+                  {s.image && s.store_description && <span className="tag ok-tag">Complete</span>}
+                </td>
+                <td>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={Boolean(s.on_store)}
+                    aria-label={`Show ${s.name} on the store`}
+                    className={`switch-btn ${s.on_store ? 'on' : ''}`}
+                    disabled={!edit || busy === s.id}
+                    onClick={() => toggle(s)}
+                  >
+                    <span />
+                  </button>
+                </td>
+                <td>
+                  <button
+                    type="button"
+                    className={`small star-btn ${s.featured ? 'on' : ''}`}
+                    aria-pressed={Boolean(s.featured)}
+                    aria-label={`Feature ${s.name} on the store`}
+                    title={s.featured ? 'Featured: shown first in Hot picks' : 'Feature this product'}
+                    disabled={!edit || busy === s.id || !s.on_store}
+                    onClick={() => toggle(s, 'featured')}
+                  >
+                    <Star />
+                  </button>
+                </td>
+                <td className="actions">
+                  {edit && (
+                    <button className="small" onClick={() => openEdit(s)} title="Edit listing">
+                      <Pencil />
+                      Listing
+                    </button>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="hint" style={{ marginTop: 8 }}>
+        Prices and stock come straight from Stock. Cost prices and serial numbers are never shown to
+        customers.
+      </p>
+      {modal && <FormModal {...modal} onClose={() => setModal(null)} />}
+      {pagesOpen && <StorePages edit={edit} onClose={() => setPagesOpen(false)} />}
+    </section>
+  );
+}
+
+const PAGE_TABS = [
+  ['faq', 'FAQ', '/faq'],
+  ['about', 'About us', '/about'],
+  ['contact', 'Contact us', '/contact'],
+  ['delivery', 'Delivery', '/delivery'],
+  ['returns', 'Returns & warranty', '/returns'],
+  ['privacy', 'Privacy', '/privacy'],
+  ['terms', 'Terms', '/terms'],
+];
+
+/** The text of the store's information pages (links in the store footer). */
+function StorePages({ edit, onClose }) {
+  const { toast } = useApp();
+  const [tab, setTab] = useState('faq');
+  const [pages, setPages] = useState(null);
+  const [defaults, setDefaults] = useState({});
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    api('/store-pages')
+      .then((r) => {
+        setPages(r.pages);
+        setDefaults(r.defaults);
+      })
+      .catch((e) => setError(e.message));
+  }, []);
+  async function save() {
+    setBusy(true);
+    setError('');
+    try {
+      const r = await api('/store-pages', { method: 'PUT', body: pages });
+      setPages(r.pages);
+      toast('Store pages saved');
+      onClose();
+    } catch (e) {
+      setError(e.message);
+      setBusy(false);
+    }
+  }
+  const current = PAGE_TABS.find((t) => t[0] === tab);
+  return (
+    <Modal wide title="Store pages" onClose={onClose}>
+      <p className="hint" style={{ marginTop: 0 }}>
+        These pages are linked in the store footer. Start a line with <b>## </b> for a heading and{' '}
+        <b>- </b> for a bullet point; leave an empty line between paragraphs.
+        {tab === 'faq' && (
+          <>
+            {' '}
+            In the FAQ, start each question with <b>Q: </b> and write its answer on the next lines.
+          </>
+        )}
+        {tab === 'contact' && ' The shop phone, WhatsApp, email and address are added under it.'}
+      </p>
+      <div className="row" style={{ flexWrap: 'wrap', gap: 6, marginBottom: 10 }}>
+        {PAGE_TABS.map(([k, label]) => (
+          <button
+            key={k}
+            type="button"
+            className={`small ${tab === k ? 'primary' : ''}`}
+            onClick={() => setTab(k)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {!pages ? (
+        <p className="hint">Loading…</p>
+      ) : (
+        <>
+          <textarea
+            rows={16}
+            style={{ width: '100%', fontFamily: 'inherit' }}
+            value={pages[tab] || ''}
+            readOnly={!edit}
+            onChange={(e) => setPages((p) => ({ ...p, [tab]: e.target.value }))}
+          />
+          <div className="row" style={{ justifyContent: 'space-between', marginTop: 6 }}>
+            <a className="btn-link" href={current[2]} target="_blank" rel="noreferrer">
+              <ExternalLink />
+              Open {current[2]}
+            </a>
+            {edit && pages[tab] !== defaults[tab] && (
+              <button
+                type="button"
+                className="small"
+                onClick={() => setPages((p) => ({ ...p, [tab]: defaults[tab] }))}
+              >
+                Back to the original text
+              </button>
+            )}
+          </div>
+        </>
+      )}
+      <p className="error">{error}</p>
+      <div className="row end">
+        <button onClick={onClose}>{edit ? 'Cancel' : 'Close'}</button>
+        {edit && (
+          <button className="primary" disabled={!pages || busy} onClick={save}>
+            Save
+          </button>
+        )}
+      </div>
+    </Modal>
+  );
+}
+
+function Kpi({ icon: Icon, label, value, note, tone = '' }) {
+  return (
+    <div className="card kpi-plain">
+      <div className="label">
+        <span className={`ico tone-${tone}`}>
+          <Icon />
+        </span>
+        {label}
+      </div>
+      <div className="value">{value}</div>
+      <div className="note">{note}</div>
+    </div>
+  );
+}

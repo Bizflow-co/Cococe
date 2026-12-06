@@ -1,0 +1,24 @@
+import React from 'react';
+import { createRoot } from 'react-dom/client';
+import App from './App.jsx';
+import Storefront from './pages/Storefront.jsx';
+import './style.css';
+import './features.css';
+import './store.css';
+import './store-checkout.css';
+import './account.css';
+import './brand.css';
+import './documents.css';
+import { setupPwa } from './pwa.js';
+import { DialogHost } from './dialog.jsx';
+
+// The public online store is the front page. The staff/admin dashboard lives at /admin.
+const isDashboard = /^\/admin(\/|$)/.test(location.pathname);
+setupPwa(isDashboard);
+
+createRoot(document.getElementById('root')).render(
+  <React.StrictMode>
+    {isDashboard ? <App /> : <Storefront />}
+    <DialogHost />
+  </React.StrictMode>,
+);

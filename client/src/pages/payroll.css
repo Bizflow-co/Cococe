@@ -1,0 +1,272 @@
+.payroll-m-expenses {
+  margin-top: 28px;
+}
+.payroll-m-expenses h2 {
+  margin: 0 0 10px;
+  color: var(--text);
+  font-size: 18px;
+}
+.payroll-import-intro {
+  max-width: 70ch;
+}
+.payroll-import-file {
+  display: inline-flex;
+  width: auto;
+  margin: 4px 0 10px;
+  color: var(--text);
+  cursor: pointer;
+}
+.payroll-import-file > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 13px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #fff;
+  font-weight: 600;
+}
+.payroll-import-file input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+}
+.payroll-import-file:focus-within > span {
+  outline: 3px solid var(--primary-soft);
+  outline-offset: 2px;
+}
+.payroll-import-file-name,
+.payroll-import-pending {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.payroll-import-file-name {
+  margin: 4px 0 10px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.payroll-import-file-name span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.payroll-import-file-name b {
+  flex: 0 0 auto;
+}
+.payroll-import-pending {
+  color: var(--text);
+}
+.payroll-import-table {
+  max-height: 340px;
+  margin: 10px 0;
+  overflow: auto;
+}
+.payroll-import-table table {
+  min-width: 850px;
+}
+.payroll-import-table input {
+  min-width: 105px;
+  padding: 7px 8px;
+  border-radius: 7px;
+}
+.payroll-import-table td:first-child input {
+  min-width: 170px;
+}
+.payroll-import-table td:nth-child(4) input {
+  min-width: 125px;
+}
+.payroll-import-table .is-duplicate {
+  opacity: 0.62;
+}
+.payroll-import-actions {
+  margin-top: 12px;
+}
+.payroll-import-empty {
+  margin: 8px 0 0;
+  text-align: right;
+}
+
+.payroll-report {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 22px;
+  color: #17231d;
+  background: #fff;
+}
+.payroll-report-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 20px;
+}
+.payroll-report-header {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  padding: 8px 0 18px;
+  text-align: center;
+  border-bottom: 2px solid #246044;
+}
+.payroll-report-header img {
+  max-width: 90px;
+  max-height: 70px;
+  object-fit: contain;
+}
+.payroll-report-header h1 {
+  margin: 0;
+  color: #205b3b;
+  font: 700 28px/1.2 Georgia, 'Times New Roman', serif;
+}
+.payroll-report-header p {
+  margin: 6px 0 0;
+  font: 600 20px/1.3 Georgia, 'Times New Roman', serif;
+}
+.payroll-report-header .payroll-report-contact {
+  margin-top: 5px;
+  color: #536157;
+  font: 400 12px/1.4 Arial, sans-serif;
+}
+.payroll-report-period {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 0;
+  color: #34443b;
+}
+.payroll-report h2 {
+  margin: 18px 0 8px;
+  color: #205b3b;
+  font-size: 17px;
+}
+.payroll-report-table-wrap {
+  overflow-x: auto;
+}
+.payroll-report table {
+  width: 100%;
+  min-width: 720px;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.payroll-report th,
+.payroll-report td {
+  padding: 8px 9px;
+  border: 1px solid #cbd6cf;
+  text-align: left;
+  vertical-align: top;
+}
+.payroll-report th {
+  color: #fff;
+  background: #205b3b;
+  font-weight: 650;
+}
+.payroll-report tbody tr:nth-child(even) {
+  background: #f1f6f2;
+}
+.payroll-report .num {
+  text-align: right;
+  white-space: nowrap;
+}
+.payroll-report tfoot td {
+  background: #e5efe8;
+  font-weight: 700;
+}
+.payroll-report-total {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 16px;
+  padding: 12px 14px;
+  color: #fff;
+  background: #205b3b;
+  font-size: 16px;
+  font-weight: 700;
+}
+.payroll-report-note {
+  margin: 8px 0 24px;
+  color: #45554b;
+  font-size: 13px;
+}
+.payroll-report-signoff {
+  display: flex;
+  justify-content: space-between;
+  gap: 24px;
+  margin-top: 42px;
+  color: #34443b;
+  font-size: 13px;
+}
+@media (max-width: 700px) {
+  .payroll-report {
+    padding: 14px;
+  }
+  .payroll-report-period,
+  .payroll-report-signoff {
+    flex-direction: column;
+  }
+  .payroll-report-header h1 {
+    font-size: 21px;
+  }
+  .payroll-report-header p {
+    font-size: 17px;
+  }
+}
+@media print {
+  @page {
+    size: A4 landscape;
+    margin: 12mm;
+  }
+  .payroll-report {
+    max-width: none;
+    padding: 0;
+    color: #111;
+    font: 10pt/1.35 Arial, sans-serif;
+  }
+  .payroll-report-actions {
+    display: none !important;
+  }
+  .payroll-report-header {
+    padding-bottom: 10px;
+  }
+  .payroll-report-header h1 {
+    font-size: 22pt;
+  }
+  .payroll-report-header p {
+    font-size: 15pt;
+  }
+  .payroll-report-header .payroll-report-contact {
+    font-size: 8pt;
+  }
+  .payroll-report-period {
+    padding: 9px 0;
+  }
+  .payroll-report h2 {
+    margin-top: 12px;
+  }
+  .payroll-report-table-wrap {
+    overflow: visible;
+  }
+  .payroll-report table {
+    min-width: 0;
+    font-size: 8pt;
+  }
+  .payroll-report th,
+  .payroll-report td {
+    padding: 5px 6px;
+  }
+  .payroll-report thead {
+    display: table-header-group;
+  }
+  .payroll-report tr,
+  .payroll-report-total,
+  .payroll-report-signoff {
+    break-inside: avoid;
+  }
+  .payroll-report th,
+  .payroll-report-total {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}

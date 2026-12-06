@@ -1,0 +1,971 @@
+/* =====================================================================
+   Max Computer brand layer, loaded after the other stylesheets.
+   Logo: /logo.png and /logo-light.png (for dark backgrounds).
+   Colours: black #111111 (header, sidebar, text) · red #E10600 (buttons,
+   links, active menu) · white (pages, cards) · light grey #F3F3F3
+   (sections, table stripes) · yellow #FFC20E (tags, black text) ·
+   grey text #666666 · green #16A34A / orange #F59E0B / dark red #B91C1C
+   for status.
+   ===================================================================== */
+
+/* -------------------------------- logo -------------------------------- */
+/* /logo.png for light backgrounds, /logo-light.png (white instead of black) for dark ones */
+.mx-logo,
+.mx-brand {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+}
+.mx-logo img,
+.mx-brand img {
+  display: block;
+  height: 48px;
+  width: auto;
+}
+.mx-footer .mx-logo img {
+  height: 44px;
+}
+.sidebar .mx-brand {
+  padding: 0 8px 20px;
+}
+.sidebar .mx-brand img {
+  height: auto;
+  width: 100%;
+  max-width: 200px;
+}
+.auth-art .mx-brand img {
+  height: 64px;
+}
+.st-auth-word.mx-brand img {
+  height: 84px;
+}
+.st-auth-mlogo.mx-brand img {
+  height: 44px;
+}
+
+/* =============================== STORE =============================== */
+
+.st {
+  font-family:
+    Inter,
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    sans-serif;
+}
+.st h1,
+.st h2,
+.st h3 {
+  font-family: Inter, system-ui, sans-serif;
+  letter-spacing: -0.02em;
+}
+.st-main {
+  padding-bottom: 0;
+}
+
+/* tags (yellow, black text) */
+.mx-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.mx-tag {
+  display: inline-block;
+  align-self: flex-start;
+  background: #ffc20e;
+  color: #111111;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  padding: 5px 8px;
+  border-radius: 4px;
+}
+.mx-hero .mx-tag {
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+/* stock line: green dot "In stock" */
+.st .st-stock {
+  font-weight: 500;
+}
+.st .st-stock.ok {
+  color: #15803d;
+}
+.st .st-stock.ok::before {
+  background: #16a34a;
+}
+.st .st-stock.low {
+  color: #b45309;
+}
+.st .st-stock.low::before {
+  background: #f59e0b;
+}
+
+/* buttons */
+.st .st-btn {
+  border-radius: 8px;
+  font-weight: 700;
+}
+.st .st-btn.primary {
+  background: #e10600;
+  color: #fff;
+}
+.st .st-btn.primary:hover {
+  background: #b91c1c;
+}
+.st .st-btn.dark {
+  background: #111111;
+  color: #fff;
+}
+.st .st-btn.dark:hover {
+  background: #333333;
+}
+.st .st-btn.ghost {
+  background: transparent;
+  color: #fff;
+  border: 1.5px solid #fff;
+}
+.st .st-btn.ghost:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+.st .st-btn.outline.mx-outline {
+  border: 1.5px solid #111111;
+  color: #111111;
+}
+.st .st-btn.outline.mx-outline:hover {
+  background: #f3f3f3;
+}
+
+/* ------------------------------ header ------------------------------ */
+.mx-header {
+  background: #fff;
+}
+.mx-announce {
+  background: #e10600;
+  color: #fff;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 7px 16px;
+}
+.mx-bar-in {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  min-height: 76px;
+}
+.mx-search {
+  flex: 1;
+  display: flex;
+  height: 46px;
+  border: 1.5px solid #111111;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #fff;
+}
+.st .mx-search input {
+  border: 0;
+  border-radius: 0;
+  padding: 0 14px;
+  min-width: 0;
+  flex: 1;
+  height: 100%;
+}
+.st .mx-search input:focus {
+  outline: none;
+}
+.mx-search:focus-within {
+  box-shadow: 0 0 0 3px #fcd9d7;
+}
+.mx-search button {
+  border: 0;
+  background: #e10600;
+  color: #fff;
+  font-weight: 700;
+  padding: 0 26px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.mx-search button:hover {
+  background: #b91c1c;
+}
+.mx-search-ico {
+  display: none;
+  width: 18px;
+  height: 18px;
+}
+.mx-actions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex: none;
+}
+.mx-signin {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 500;
+  font-size: 14px;
+  color: #111111;
+  min-height: 44px;
+}
+.mx-signin:hover {
+  color: #e10600;
+}
+.mx-signin-ico {
+  display: none;
+  width: 22px;
+  height: 22px;
+}
+.mx-signin .st-avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+}
+.mx-signin i {
+  font-style: normal;
+  background: #e10600;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  border-radius: 999px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  display: grid;
+  place-items: center;
+}
+.mx-cart {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 8px;
+  background: #111111;
+  color: #fff !important;
+  font-weight: 700;
+  font-size: 14px;
+}
+.mx-cart:hover {
+  background: #333333;
+}
+.mx-cart svg {
+  width: 18px;
+  height: 18px;
+}
+.mx-nav {
+  border-bottom: 1px solid #e4e4e4;
+}
+.mx-nav-in {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 44px;
+}
+.mx-nav-links {
+  display: flex;
+  gap: 4px 26px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  min-width: 0;
+}
+.mx-nav-links::-webkit-scrollbar {
+  display: none;
+}
+.mx-nav-links a,
+.mx-nav-quote {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 500;
+  color: #111111;
+  border-bottom: 2px solid transparent;
+}
+.mx-nav-links a:hover,
+.mx-nav-quote:hover {
+  color: #e10600;
+}
+.mx-nav-links a.on {
+  border-bottom-color: #e10600;
+}
+.mx-nav-links a.offers {
+  color: #e10600;
+}
+.mx-nav-quote {
+  border: 0;
+  background: none;
+  padding: 0;
+  flex: none;
+}
+
+/* ------------------------------- hero ------------------------------- */
+.mx-hero {
+  background: #111111;
+  color: #fff;
+}
+.mx-hero-in {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(300px, 0.85fr);
+  gap: 40px;
+  align-items: center;
+  padding-top: 44px;
+  padding-bottom: 44px;
+}
+.mx-hero-text {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.mx-hero-text h1 {
+  font-size: clamp(32px, 4.2vw, 50px);
+  line-height: 1.08;
+  font-weight: 800;
+  color: #fff;
+}
+.mx-hero-text p {
+  color: #d4d4d4;
+  font-size: 17px;
+  max-width: 46ch;
+}
+.mx-hero-cta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 6px;
+}
+.mx-hero-card {
+  background: #fff;
+  color: #111111;
+  border-radius: 14px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.mx-hero-img {
+  aspect-ratio: 16 / 10;
+  background: #f3f3f3;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  padding: 14px;
+}
+.mx-hero-img img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+.mx-hero-name {
+  font-weight: 700;
+  font-size: 17px;
+  margin-top: 4px;
+}
+.mx-hero-name:hover {
+  color: #e10600;
+}
+.mx-hero-buy {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 6px;
+}
+.mx-hero-buy b {
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+/* ---------------------------- trust strip ---------------------------- */
+.mx-trust {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: 22px;
+}
+.mx-trust > div {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  background: #fff;
+  border: 1px solid #e4e4e4;
+  border-radius: 10px;
+  padding: 14px 16px;
+}
+.mx-trust svg {
+  width: 26px;
+  height: 26px;
+  color: #e10600;
+  flex: none;
+}
+.mx-trust b {
+  display: block;
+  font-size: 15px;
+}
+.mx-trust small {
+  display: block;
+  color: #666666;
+  font-size: 13px;
+}
+
+/* ------------------------- section headings ------------------------- */
+.st .st-sec-head h2 {
+  font-size: 24px;
+  font-weight: 800;
+}
+.st .st-more {
+  color: #e10600;
+  font-weight: 500;
+}
+
+/* ---------------------------- categories ---------------------------- */
+.mx-cats {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 14px;
+}
+.mx-cat {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: #fff;
+  border: 1px solid #e4e4e4;
+  border-radius: 10px;
+  padding: 10px 10px 12px;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+.mx-cat:hover {
+  border-color: #111111;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.06);
+}
+.mx-cat-img {
+  aspect-ratio: 16 / 11;
+  background: #f3f3f3;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+.mx-cat-img img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.mx-cat-img svg {
+  width: 40px;
+  height: 40px;
+  color: #111111;
+}
+.mx-cat b {
+  font-weight: 700;
+  font-size: 15px;
+}
+
+/* --------------------------- product cards --------------------------- */
+.st .mx-card {
+  border-radius: 10px;
+  border-color: #e4e4e4;
+}
+.st .mx-card:hover {
+  border-color: #111111;
+}
+.st .mx-card .st-card-img {
+  margin: 10px 10px 0;
+  border: 0;
+  border-radius: 8px;
+  background: #f3f3f3;
+  aspect-ratio: 4 / 3;
+}
+.st .mx-card .st-card-body {
+  gap: 5px;
+  padding: 10px 12px 12px;
+}
+.st .mx-card .st-card-name {
+  font-weight: 700;
+  font-size: 15px;
+  min-height: 0;
+}
+.st .mx-card .st-card-name:hover {
+  color: #e10600;
+  text-decoration: none;
+}
+.st .mx-card .st-price {
+  font-family: Inter, sans-serif;
+  font-size: 19px;
+}
+.st .mx-add {
+  margin-top: auto;
+  min-height: 42px;
+}
+.st .mx-card .st-price + .mx-add {
+  margin-top: 6px;
+}
+.st .mx-card.list .st-card-img {
+  margin: 10px 0 10px 10px;
+  aspect-ratio: 1 / 1;
+}
+.st .mx-card.list .mx-add {
+  align-self: flex-start;
+  width: auto;
+}
+
+/* ---------------------------- proforma band ---------------------------- */
+.mx-proforma {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  flex-wrap: wrap;
+  background: #ffc20e;
+  color: #111111;
+  border-radius: 14px;
+  padding: 24px 26px;
+  margin-bottom: 40px;
+}
+.mx-proforma h2 {
+  font-size: 24px;
+  font-weight: 800;
+}
+.mx-proforma p {
+  margin-top: 4px;
+}
+
+/* ---------------------------- product page ---------------------------- */
+.st .mx-gallery {
+  background: #f3f3f3;
+  border: 0;
+  border-radius: 14px;
+}
+.mx-buybox {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.st .mx-buybox h1 {
+  font-size: clamp(28px, 3vw, 38px);
+  font-weight: 800;
+  line-height: 1.1;
+}
+.st .mx-buybox .st-model {
+  color: #666666;
+  margin-top: -6px;
+}
+.st .mx-buybox .st-model:empty {
+  display: none;
+}
+.mx-buy-price {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+.mx-buy-price b {
+  font-size: 32px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+.mx-features {
+  margin: 0;
+  padding-left: 20px;
+  display: grid;
+  gap: 6px;
+  font-size: 16px;
+}
+.mx-buy-row {
+  display: flex;
+  gap: 12px;
+  align-items: stretch;
+}
+.st .mx-qty {
+  border: 1.5px solid #111111;
+  border-radius: 8px;
+}
+.mx-assure {
+  background: #f3f3f3;
+  border-radius: 10px;
+  padding: 16px 18px;
+  display: grid;
+  gap: 8px;
+}
+.mx-assure a {
+  color: #e10600 !important;
+  font-weight: 600;
+}
+.st .st-tabs button.on {
+  color: #111111;
+  border-color: #e10600;
+}
+
+/* ------------------------------- footer ------------------------------- */
+.mx-footer {
+  background: #111111;
+  color: #d4d4d4;
+  font-size: 14px;
+}
+.mx-footer-grid {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr 1fr 1.2fr;
+  gap: 28px;
+  padding-top: 40px;
+  padding-bottom: 28px;
+}
+.mx-footer h3 {
+  color: #fff;
+  font-size: 14px;
+  font-weight: 700;
+  margin-bottom: 10px;
+}
+.mx-footer-grid > div {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+.mx-footer-about .mx-logo {
+  margin-bottom: 10px;
+}
+.mx-footer a,
+.mx-footer button {
+  color: #d4d4d4;
+  background: none;
+  border: 0;
+  padding: 0;
+  text-align: left;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.mx-footer a:hover,
+.mx-footer button:hover {
+  color: #fff;
+}
+.mx-footer button svg {
+  width: 15px;
+  height: 15px;
+}
+.mx-footer-base {
+  border-top: 1px solid #2b2b2b;
+  font-size: 13px;
+}
+.mx-footer-base-in {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  min-height: 48px;
+  padding-top: 10px;
+  padding-bottom: 10px;
+}
+.mx-footer-legal {
+  display: flex;
+  gap: 18px;
+}
+
+/* ------------------------------ responsive ------------------------------ */
+@media (max-width: 1100px) {
+  .mx-cats {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@media (max-width: 900px) {
+  .mx-hero-in {
+    grid-template-columns: 1fr;
+    gap: 26px;
+  }
+  .mx-trust {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .mx-cats {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .mx-footer-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+@media (max-width: 720px) {
+  .mx-bar-in {
+    flex-wrap: wrap;
+    gap: 10px 14px;
+    min-height: 0;
+    padding-top: 10px;
+    padding-bottom: 10px;
+  }
+  .mx-search {
+    order: 3;
+    flex-basis: 100%;
+    height: 44px;
+  }
+  .mx-actions {
+    margin-left: auto;
+    gap: 10px;
+  }
+  .mx-signin > span {
+    display: none;
+  }
+  .mx-signin-ico {
+    display: block;
+  }
+  .mx-cart {
+    padding: 0 14px;
+  }
+  .mx-search button {
+    padding: 0 16px;
+  }
+  .mx-announce {
+    font-size: 12px;
+  }
+  .mx-nav-quote {
+    display: none;
+  }
+  .mx-buy-row {
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 560px) {
+  .mx-logo img {
+    height: 38px;
+  }
+  .mx-trust,
+  .mx-cats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .mx-trust > div {
+    padding: 12px;
+    gap: 10px;
+  }
+  .mx-search button span {
+    display: none;
+  }
+  .mx-search-ico {
+    display: block;
+  }
+  .mx-footer-grid {
+    grid-template-columns: 1fr;
+  }
+  .mx-proforma {
+    padding: 20px;
+  }
+  .mx-proforma h2 {
+    font-size: 20px;
+  }
+}
+
+/* ============================== DASHBOARD ============================== */
+
+/* black sidebar, red active item */
+.sidebar {
+  background: #111111;
+  color: #e5e5e5;
+}
+.sidebar .side-label {
+  color: #8a8a8a;
+}
+.sidebar .side-nav button {
+  color: #d4d4d4;
+  border-radius: 8px;
+}
+.sidebar .side-nav button svg {
+  color: #9a9a9a;
+}
+.sidebar .side-nav button:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+}
+.sidebar .side-nav button.active {
+  background: #e10600;
+  color: #fff;
+  box-shadow: none;
+}
+.sidebar .side-nav button.active svg {
+  color: #fff;
+}
+.sidebar .side-nav.personal button.active {
+  background: var(--personal);
+}
+.sidebar .ws-switch {
+  background: #262626;
+  border-radius: 10px;
+}
+.sidebar .ws-switch button {
+  color: #bdbdbd;
+  border-radius: 8px;
+}
+.sidebar .ws-switch button.on {
+  background: #fff;
+  color: #111111;
+}
+.sidebar .side-link {
+  color: #d4d4d4;
+  border-radius: 8px;
+}
+.sidebar .side-link:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+}
+.sidebar .side-link svg {
+  color: #9a9a9a;
+}
+.sidebar .side-panel {
+  background: #1c1c1c;
+  color: #e5e5e5;
+  box-shadow: none;
+  border: 1px solid #2b2b2b;
+  border-radius: 10px;
+}
+.sidebar .side-panel h4,
+.sidebar .side-panel .meta,
+.sidebar .side-panel .empty-mini,
+.sidebar .lock-note {
+  color: #a3a3a3;
+}
+.sidebar .side-panel li {
+  border-bottom-color: #2b2b2b;
+}
+
+/* plain page title like the mockup, with a red "New proforma" button */
+.topbar {
+  border: 1px solid var(--border);
+}
+.page-head.dashboard-page-head {
+  min-height: 0;
+  padding: 0;
+  margin: 6px 4px 18px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--text);
+  box-shadow: none;
+}
+.page-head.dashboard-page-head::before,
+.page-head.dashboard-page-head::after {
+  display: none;
+}
+.page-head.dashboard-page-head h1 {
+  font-size: 28px;
+}
+.page-head.dashboard-page-head p {
+  color: var(--muted);
+}
+.page-head h1 {
+  font-size: 28px;
+  letter-spacing: -0.02em;
+}
+.mx-head-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 42px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 8px;
+  background: #e10600;
+  color: #fff;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.mx-head-btn:hover {
+  background: #b91c1c;
+}
+.mx-head-btn svg {
+  width: 17px;
+  height: 17px;
+}
+
+/* cards and tables: white cards with a thin border, grey table header and stripes */
+.card,
+.table-wrap {
+  border: 1px solid var(--border);
+  box-shadow: none;
+}
+th {
+  background: #f3f3f3;
+  color: #666666;
+}
+tbody tr:nth-child(even) {
+  background: #fafafa;
+}
+tbody tr:hover {
+  background: #f3f3f3;
+}
+tfoot td {
+  background: #f3f3f3;
+}
+.kpi .label {
+  color: #666666;
+}
+
+/* status pills: Paid green, Pending orange, Overdue dark red */
+.badge.ok,
+.badge.paid,
+.badge.active {
+  background: #dcfce7;
+  color: #166534;
+}
+.badge.low,
+.badge.partial,
+.badge.pending {
+  background: #fef3c7;
+  color: #92400e;
+}
+.badge.out,
+.badge.overdue {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+button.primary {
+  border-radius: 8px;
+}
+
+@media (max-width: 900px) {
+  .sidebar .side-panel {
+    background: #1c1c1c;
+  }
+}
+
+/* product page sits on white, like the mockup, so the grey photo and info boxes stand out */
+.st-main:has(.st-pdp) {
+  background: #fff;
+}
+
+/* "Powered by BizFlow" in the store footer */
+.mx-powered {
+  color: #a3a3a3;
+}
+
+/* "pos" is both the till screen and the green "positive amount" class: keep the till text black */
+div.pos {
+  color: var(--text);
+}
+
+/* brand tiles on the store home: black hover like the category tiles (was the old green) */
+.st-brand {
+  border-radius: 10px;
+  border-color: #e4e4e4;
+}
+.st-brand:hover {
+  border-color: #111111;
+}
+
+/* "Request staff access" link under the sign-in form, styled like "Create an account" */
+.st-auth-switch a {
+  color: #e10600;
+  font-weight: 700;
+  text-decoration: none;
+}
+.st-auth-switch a:hover {
+  text-decoration: underline;
+}

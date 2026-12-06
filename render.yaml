@@ -1,0 +1,46 @@
+# Render Blueprint: creates the Max Computer web service with a persistent disk for the database.
+# Render dashboard → New → Blueprint → pick this GitHub repository. See RENDER.md.
+services:
+  - type: web
+    name: maxcomputer
+    runtime: node
+    # A persistent disk needs a paid instance; "starter" is the smallest.
+    plan: starter
+    # Closest Render region to Rwanda.
+    region: frankfurt
+    branch: main
+    autoDeploy: true
+    buildCommand: npm ci && npm ci --include=dev --prefix client && npm run build
+    startCommand: node server.js
+    healthCheckPath: /api/auth/status
+    # The database, its daily backups and chat files live here and survive deploys and restarts.
+    disk:
+      name: maxcomputer-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: DB_PATH
+        value: /var/data/maxcomputer.db
+      - key: TZ
+        value: Africa/Kigali
+      - key: TRUST_PROXY
+        value: '1'
+      - key: NODE_VERSION
+        value: '24'
+      # Email alerts: you type these values in the Render dashboard (they are not stored in GitHub).
+      - key: SMTP_HOST
+        value: smtp.gmail.com
+      - key: SMTP_PORT
+        value: '587'
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+      - key: SMTP_FROM
+        sync: false
+      - key: NOTIFY_EMAIL
+        sync: false
+      - key: REMINDER_DAYS
+        value: '3'
+      - key: NOTIFY_HOUR
+        value: '22'

@@ -1,0 +1,499 @@
+/* Storefront: hot picks, payment badges, checkout and order confirmation. Scoped under .st (see store.css). */
+
+/* ---------- hot picks (home hero, right column) ---------- */
+.st-hot {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  padding: 14px 14px 12px;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.st-hot-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.st-hot-head > svg {
+  width: 18px;
+  height: 18px;
+  color: var(--hot);
+}
+.st-hot-head b {
+  font-family: Inter, sans-serif;
+  font-size: 16px;
+}
+.st-hot-head .st-more {
+  margin-left: auto;
+  font-size: 13px;
+}
+.st-hot ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+.st-hot li + li {
+  border-top: 1px solid var(--line-2);
+}
+.st-hot li a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 2px;
+}
+.st-hot li a:hover small {
+  color: var(--green);
+}
+.st-hot-img {
+  width: 52px;
+  height: 52px;
+  flex: none;
+  border-radius: 10px;
+  background: var(--bg);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  padding: 4px;
+}
+.st-hot-img img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  mix-blend-mode: multiply;
+}
+.st-hot-info {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.st-hot-info small {
+  font-size: 13px;
+  color: var(--sub);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.st-hot-info b {
+  font-size: 14px;
+}
+.st-hot-pay {
+  border-top: 1px solid var(--line-2);
+  padding-top: 10px;
+  margin-top: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.st-hot-pay small,
+.st-sheet-pay small {
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+/* ---------- payment badges (text marks, brand-coloured) ---------- */
+.st-paybadges {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.st-cardbrands {
+  display: inline-flex;
+  gap: 6px;
+}
+.pb {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  border: 1px solid transparent;
+}
+.pb.mtn {
+  background: #ffcb05;
+  color: #1a1a1a;
+}
+.pb.airtel {
+  background: #e40000;
+  color: #fff;
+}
+.pb.visa {
+  background: #fff;
+  color: #1a1f71;
+  border-color: var(--line);
+  font-style: italic;
+  font-size: 13px;
+  letter-spacing: 0.04em;
+}
+.pb.mc {
+  background: #fff;
+  color: #1d1d1b;
+  border-color: var(--line);
+  font-weight: 700;
+}
+.pb.mc i {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #eb001b;
+  display: inline-block;
+}
+.pb.mc i + i {
+  background: #f79e1b;
+  margin-left: -7px;
+  mix-blend-mode: multiply;
+  margin-right: 3px;
+}
+.st-paybadges.lg .pb {
+  height: 34px;
+  padding: 0 12px;
+  font-size: 14px;
+}
+.st-sheet-pay {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: center;
+}
+
+/* ---------- checkout ---------- */
+.st-steps {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 28px;
+  margin: 14px 0 20px;
+  padding: 0;
+  font-size: 14px;
+  color: var(--muted);
+  font-weight: 600;
+}
+.st-steps li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.st-steps li span {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: #fff;
+  border: 1.5px solid var(--line);
+  font-size: 12px;
+}
+.st-steps li span svg {
+  width: 14px;
+  height: 14px;
+}
+.st-steps li.on {
+  color: var(--text);
+}
+.st-steps li.on span {
+  background: var(--green);
+  border-color: var(--green);
+  color: #fff;
+}
+.st-steps li.done span {
+  background: var(--mint);
+  border-color: var(--mint-2);
+  color: var(--green);
+}
+.st-co {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 400px;
+  gap: 20px;
+  align-items: start;
+}
+.st-co-main {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+.st-co-card {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  padding: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.st-co-card.sticky {
+  position: sticky;
+  top: 182px;
+}
+.st-co-card h2 {
+  font-size: 18px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.st-co-card h2 > span {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--mint);
+  color: var(--green);
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  font-family: Inter, sans-serif;
+}
+.st-paylist {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.st-payopt {
+  display: flex !important;
+  align-items: center;
+  gap: 14px;
+  padding: 16px;
+  border: 1.5px solid var(--line);
+  border-radius: var(--r);
+  cursor: pointer;
+  flex-wrap: wrap;
+}
+.st-payopt:hover {
+  border-color: #c8c8c8;
+}
+.st-payopt.on {
+  border-color: var(--green);
+  background: var(--mint);
+}
+.st-payopt input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+.st-payopt:focus-within {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
+.st-radio {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 2px solid #bbbbbb;
+  flex: none;
+  display: grid;
+  place-items: center;
+  background: #fff;
+}
+.st-payopt.on .st-radio {
+  border-color: var(--green);
+}
+.st-payopt.on .st-radio::after {
+  content: '';
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--green);
+}
+.st-payopt-text {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+.st-payopt-text b {
+  display: block;
+  font-size: 15px;
+}
+.st-payopt-text small {
+  color: var(--muted);
+  font-size: 13px;
+}
+.st-co-hint {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  font-size: 13px;
+  color: var(--sub);
+}
+.st-co-hint svg {
+  width: 16px;
+  height: 16px;
+  color: var(--green);
+  margin-top: 2px;
+}
+.st-co-side .st-lines li {
+  padding: 12px 0;
+}
+.st-co-side .st-line-img {
+  width: 56px;
+  height: 56px;
+}
+.st-sum {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 14px;
+  color: var(--sub);
+}
+.st-sum.total {
+  font-size: 16px;
+  color: var(--text);
+  padding-top: 12px;
+  border-top: 1px dashed var(--line);
+}
+.st-sum.total b {
+  font-family: Inter, sans-serif;
+  font-size: 24px;
+  letter-spacing: -0.02em;
+}
+.st-error {
+  background: #fef2f2;
+  color: #b91c1c;
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+/* ---------- order confirmation ---------- */
+.st-order {
+  padding-top: 24px;
+}
+.st-order-hero {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  background: var(--forest);
+  color: #fff;
+  border-radius: var(--r-lg);
+  padding: 24px 26px;
+  margin-bottom: 20px;
+}
+.st-order-hero h1 {
+  font-size: clamp(20px, 2.4vw, 26px);
+  font-weight: 800;
+  color: #fff;
+}
+.st-order-hero p {
+  color: #d4d4d4;
+  margin-top: 4px;
+}
+.st-order-hero b {
+  color: #fff;
+}
+.st-order-ico {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: var(--green-bright);
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.st-order-ico svg {
+  width: 26px;
+  height: 26px;
+}
+.st-paysteps {
+  margin: 0;
+  padding-left: 22px;
+  display: grid;
+  gap: 10px;
+  color: var(--sub);
+  line-height: 1.55;
+}
+.st-paysteps b {
+  color: var(--text);
+}
+.st-copy {
+  background: var(--mint);
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: 17px;
+  letter-spacing: 0.03em;
+  user-select: all;
+}
+.st-refform {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px;
+  align-items: end;
+  background: var(--bg);
+  border-radius: var(--r);
+  padding: 16px;
+}
+.st-refform .st-btn {
+  grid-column: 1 / -1;
+}
+.st-cardpay {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  color: var(--sub);
+  line-height: 1.6;
+}
+.st-cardpay b {
+  color: var(--text);
+}
+.st-order-items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+  font-size: 14px;
+}
+.st-order-items li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+@media (max-width: 1100px) {
+  .st-co {
+    grid-template-columns: 1fr;
+  }
+  .st-co-card.sticky {
+    position: static;
+  }
+}
+@media (max-width: 760px) {
+  .st-co-card {
+    padding: 18px 16px;
+  }
+  .st-order-hero {
+    padding: 18px;
+    gap: 14px;
+  }
+  .st-payopt > .st-paybadges {
+    margin-left: 34px;
+  }
+}
+
+/* small staff login link in the footer bottom line */
+.st-footer-base-in {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px 20px;
+}
+.st-staff-link {
+  color: #d4d4d4;
+  font-weight: 600;
+  text-decoration: underline;
+  padding: 6px 0;
+}
+.st-staff-link:hover {
+  color: #fff;
+}

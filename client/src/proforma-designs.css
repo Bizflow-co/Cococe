@@ -1,0 +1,666 @@
+/* Modern & Corporate proforma designs (A4, printed edge to edge). */
+.invoice.full {
+  position: relative;
+  overflow: hidden;
+  padding: 0;
+  min-height: 297mm;
+  font-family: 'Poppins', 'Segoe UI', Arial, Helvetica, sans-serif;
+  font-size: 13px;
+  line-height: 1.35;
+  color: #1b1b1b;
+}
+body.print-frame .invoice.full {
+  page: invoicefull;
+  min-height: 296mm;
+  padding: 0;
+}
+@media print {
+  @page invoicefull {
+    size: A4;
+    margin: 0;
+  }
+}
+
+.invoice.full table {
+  font-size: 12.5px;
+}
+.invoice.full th,
+.invoice.full td {
+  border: 0;
+  padding: 0;
+}
+
+/* shared pieces */
+.pd-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 0 0 16mm;
+  margin-top: 4mm;
+  position: relative;
+  z-index: 1;
+}
+.pd-arrows {
+  display: flex;
+  gap: 9px;
+  color: #d0202f;
+  font-size: 17px;
+  flex: 1;
+}
+.pd-pill {
+  background: #262626;
+  color: #fff;
+  border-radius: 30px 0 0 30px;
+  padding: 9px 20px 9px 26px;
+  font-size: 15px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  white-space: nowrap;
+  min-width: 92mm;
+  justify-content: center;
+}
+.pd-pill b {
+  font-weight: 700;
+}
+.pd-pill .big {
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+.pd-pill span {
+  font-weight: 400;
+  opacity: 0.9;
+}
+.pd-bar {
+  display: grid;
+  grid-template-columns: 1fr 2.4fr 1fr 1fr;
+  background: #262626;
+  color: #fff;
+  border-radius: 22px;
+  margin: 7mm 10mm 5mm;
+  padding: 9px 26px;
+  font-weight: 700;
+  font-size: 14px;
+}
+.pd-bar span:nth-child(3),
+.pd-bar span:nth-child(4) {
+  text-align: right;
+}
+.pd-table {
+  width: auto !important;
+  margin: 0 16mm !important;
+  border-collapse: collapse;
+}
+.invoice.full .pd-table th,
+.invoice.full .pd-table td {
+  border: 1px solid #c7d4ea;
+  padding: 4px 6px;
+  vertical-align: top;
+}
+.invoice.full .pd-table th {
+  font-weight: 700;
+  white-space: normal;
+  text-align: left;
+}
+.pd-table .c {
+  text-align: center !important;
+  width: 1%;
+}
+.pd-table .r {
+  text-align: right !important;
+  white-space: nowrap;
+}
+.pd-table th.r {
+  white-space: normal;
+}
+.pd-table .b {
+  font-weight: 700;
+}
+.pd-note {
+  margin: 3mm 16mm 0;
+  font-size: 12px;
+  color: #444;
+}
+.pd-sign {
+  position: relative;
+  z-index: 2;
+  margin: 8mm 0 0 16mm;
+  width: 70mm;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  break-inside: avoid;
+}
+.pd-sign-line {
+  width: 100%;
+  border-top: 1px solid #333;
+  margin-bottom: 4px;
+}
+.pd-sign b {
+  font-size: 14px;
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
+}
+.pd-stamp {
+  position: absolute;
+  width: 34mm;
+  left: 50mm;
+  top: -12mm;
+  mix-blend-mode: multiply;
+  opacity: 0.9;
+}
+/* stamp image that already includes the signature, name and title: shown whole, in place of the text */
+.pd-sign.image-only {
+  width: 80mm;
+  margin-left: 10mm;
+}
+.pd-sign.image-only .pd-stamp,
+.pd-sign.image-only .pd-signature {
+  position: static;
+  width: 100%;
+  height: auto;
+  max-width: none;
+  opacity: 1;
+}
+.pd-sign.image-only .pd-stamp + .pd-signature {
+  display: none;
+}
+/* name and title printed over the stamp, where they sat in the owner's original image */
+.pd-sign-over {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 36%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.15;
+  color: #262626;
+  white-space: nowrap;
+}
+.pd-sign.image-only .pd-sign-over b {
+  font-size: 4.2mm;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+.pd-sign-over span {
+  font-size: 3.4mm;
+  margin-top: 1.5mm;
+}
+.pd-contacts {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: #fff;
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+.pd-contacts > div {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.pd-contacts svg {
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
+}
+.pd-contacts .pd-bank {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.pd-contacts .pd-bank + div:not(.pd-bank) {
+  margin-top: 4px;
+}
+
+/* ---------- Modern ---------- */
+.pd-m-top {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 52mm;
+}
+.pd-m-brand {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9mm 0 0 9mm;
+  height: 26mm;
+  color: #fff;
+  font-weight: 800;
+  font-size: 22px;
+  letter-spacing: 0.02em;
+  max-width: 110mm;
+}
+.pd-m-brand img {
+  height: 20mm;
+  max-width: 40mm;
+  object-fit: contain;
+  background: #fff;
+  border-radius: 50%;
+  padding: 2mm;
+}
+.pd-m-title {
+  position: relative;
+  z-index: 1;
+  text-align: right;
+  padding-right: 13mm;
+  margin-top: -4mm;
+}
+.pd-m-title h1 {
+  margin: 0;
+  font-size: 58px;
+  line-height: 1;
+  font-weight: 900;
+  color: #262626;
+  letter-spacing: -0.035em;
+  font-family: inherit;
+  border-bottom: 2px solid #c8202f;
+  display: inline-block;
+  padding-bottom: 1mm;
+}
+.pd-m-title div {
+  color: #3c3c3c;
+  font-weight: 700;
+  font-size: 15px;
+  margin-right: 2mm;
+}
+.pd-m-title div b {
+  color: #c8202f;
+}
+.pd-m-half {
+  position: absolute;
+  left: -16mm;
+  top: 76mm;
+  width: 30mm;
+  height: 30mm;
+  border-radius: 50%;
+  border: 9mm solid #262626;
+}
+.pd-m-client {
+  margin: 4mm 12mm 0;
+  padding: 5mm 8mm;
+  border: 1px solid #e2e7e3;
+  border-radius: 3mm;
+  background: #f7f9f7;
+  font-size: 15px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.pd-m-client b {
+  font-weight: 500;
+}
+.pd-m-client .pd-tin {
+  font-weight: 700;
+}
+.pd-m-bottom {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10mm;
+  align-items: start;
+  margin: 10mm 10mm 0;
+}
+.pd-m-terms {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 11px !important;
+  align-self: end;
+}
+.invoice.full .pd-m-terms th {
+  background: #262626;
+  color: #fff;
+  font-weight: 600;
+  padding: 2px 6px;
+  text-align: left;
+  border: 1px solid #262626;
+}
+.invoice.full .pd-m-terms td {
+  border: 1px solid #d8ded9;
+  padding: 2px 6px;
+}
+.pd-m-terms td:first-child,
+.pd-m-terms th:first-child {
+  width: 1%;
+  text-align: center;
+}
+.invoice.full .pd-m-table th {
+  background: #f1f5f1;
+  border-color: #d6dfd7;
+  color: #262626;
+}
+.invoice.full .pd-m-table tbody tr:nth-child(even) td {
+  background: #f8faf8;
+}
+.pd-m-sum {
+  border-collapse: collapse;
+  width: 100%;
+  font-family: 'Times New Roman', Times, serif;
+  font-size: 15px !important;
+}
+.invoice.full .pd-m-sum th {
+  text-align: left;
+  font-weight: 700;
+  padding: 0 0 4px;
+}
+.invoice.full .pd-m-sum th:last-child,
+.invoice.full .pd-m-sum td:last-child {
+  text-align: right;
+  white-space: nowrap;
+}
+.invoice.full .pd-m-sum td {
+  padding: 2px 0;
+}
+.pd-m-sum tr.b td {
+  font-weight: 700;
+}
+.pd-m-sum tr.b td:last-child {
+  font-size: 16px;
+}
+.pd-modern .pd-sign {
+  margin-top: 10mm;
+}
+.pd-modern .pd-row {
+  margin-top: 9mm;
+}
+.pd-m-circle {
+  position: absolute;
+  right: -25mm;
+  top: 128mm;
+  width: 40mm;
+  height: 40mm;
+  border-radius: 50%;
+  border: 10mm solid #c8202f;
+}
+.pd-m-foot {
+  position: relative;
+  height: 56mm;
+  margin-top: -20mm;
+}
+.pd-modern .pd-m-foot {
+  margin-top: auto;
+}
+.pd-m-foot > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.pd-m-foot .pd-contacts {
+  position: absolute;
+  right: 10mm;
+  top: 12mm;
+  width: 74mm;
+}
+
+/* ---------- Corporate ---------- */
+.pd-c-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  padding: 8mm 10mm 0 12mm;
+}
+.pd-c-brand {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  max-width: 70mm;
+}
+.pd-c-brand img {
+  height: 30mm;
+  max-width: 55mm;
+  object-fit: contain;
+}
+.pd-c-brand b {
+  font-size: 19px;
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  line-height: 1.1;
+}
+.pd-c-tin {
+  color: #2c2f8f;
+  font-weight: 800;
+  font-size: 15px;
+}
+.pd-c-head h1 {
+  margin: 0 0 3mm;
+  font-size: 40px;
+  line-height: 1;
+  font-weight: 900;
+  color: #d71f2b;
+  font-family: inherit;
+  letter-spacing: -0.035em;
+  white-space: nowrap;
+}
+.pd-c-client {
+  padding: 6mm 0 0 18mm;
+  font-size: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.pd-c-client b {
+  font-weight: 700;
+}
+.pd-corp .pd-table {
+  margin: 0 12mm !important;
+  font-family: 'Times New Roman', Times, serif;
+}
+.invoice.full .pd-c-table th {
+  background: #f5f6f5;
+  text-align: center !important;
+  font-size: 11.5px;
+  border-bottom: 2px solid #c8202f;
+}
+.invoice.full .pd-c-table td {
+  border-color: #e0e4e0;
+}
+.invoice.full .pd-c-table tbody tr:nth-child(even) td {
+  background: #f8f9f8;
+}
+.pd-c-table td.r {
+  font-weight: 700;
+}
+.pd-c-total {
+  display: flex;
+  justify-content: flex-end;
+  gap: 16px;
+  margin: 3mm 12mm 0;
+  font-size: 12.5px;
+  flex-wrap: wrap;
+}
+.pd-c-total .grand {
+  font-size: 14px;
+  color: #c8202f;
+}
+.pd-c-terms {
+  border-collapse: collapse;
+  margin: auto 12mm 0 !important;
+  width: auto !important;
+  font-family: 'Times New Roman', Times, serif;
+  font-size: 12px !important;
+}
+.pd-corp .pd-c-terms {
+  margin-top: 12mm !important;
+}
+.invoice.full .pd-c-terms th,
+.invoice.full .pd-c-terms td {
+  border: 1px solid #9a9a9a;
+  padding: 2px 6px;
+}
+.invoice.full .pd-c-terms th {
+  background: #fff;
+  font-weight: 700;
+  text-align: center;
+}
+.pd-c-terms td:first-child,
+.pd-c-terms th:first-child {
+  width: 1%;
+  text-align: center;
+  font-weight: 700;
+}
+.pd-c-terms tbody tr:nth-child(odd) td {
+  background: #f1f1f1;
+}
+.pd-corp .pd-sign {
+  margin-top: 16mm;
+}
+/* 3rd proforma: the round stamp sits on the director's name */
+.pd-corp .pd-sign:not(.image-only) .pd-stamp {
+  left: 50%;
+  top: -16mm;
+  width: 36mm;
+  transform: translateX(-50%);
+  z-index: 1;
+}
+.pd-c-foot {
+  position: relative;
+  height: 50mm;
+  margin-top: auto;
+}
+.pd-c-foot > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.pd-c-foot .pd-contacts {
+  position: absolute;
+  right: 10mm;
+  top: 10mm;
+  width: 74mm;
+}
+
+/* brand slogans */
+.pd-m-brand span {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.1;
+}
+.pd-m-brand small {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  opacity: 0.95;
+}
+.pd-c-slogan {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* Proforma page: one tab per company */
+.pf-companies {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.pf-company {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 2px solid var(--border, #e3e6ee);
+  border-radius: 14px;
+  background: #fff;
+  height: auto;
+  text-align: left;
+  min-width: 0;
+  transition: border-color 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
+}
+.pf-company img,
+.pf-company .pf-co-ini {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  object-fit: contain;
+  flex-shrink: 0;
+  background: #f3f4f6;
+}
+.pf-company .pf-co-ini {
+  display: grid;
+  place-items: center;
+  font-weight: 800;
+  color: #374151;
+}
+.pf-company span {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.pf-company b {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pf-company small {
+  color: #6b7280;
+  font-weight: 400;
+}
+.pf-company.on {
+  border-color: #16a34a;
+  background: #f0fdf4;
+  box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.12);
+}
+.pf-company:focus-visible {
+  outline: 3px solid rgba(22, 163, 74, 0.35);
+  outline-offset: 2px;
+}
+.pf-company.co-modern.on {
+  border-color: #c8202f;
+  background: #fff1f2;
+  box-shadow: 0 0 0 3px rgba(200, 32, 47, 0.12);
+}
+.pf-company.co-corporate.on {
+  border-color: #262626;
+  background: #f5f5f5;
+  box-shadow: 0 0 0 3px rgba(38, 38, 38, 0.12);
+}
+.pf-co-setup {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: #fff7ed;
+  border: 1px solid #fed7aa;
+  margin-bottom: 12px;
+}
+@media (max-width: 640px) {
+  .pf-companies {
+    grid-template-columns: 1fr;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pf-company {
+    transition: none;
+  }
+}
+
+/* handwritten signature above the line (2nd / 3rd company) */
+.pd-signature {
+  position: absolute;
+  left: 6mm;
+  top: -15mm;
+  height: 18mm;
+  max-width: 60mm;
+  object-fit: contain;
+  mix-blend-mode: multiply;
+  z-index: 1;
+}
+.pd-c-brand img.full-logo {
+  height: 40mm;
+  max-width: 60mm;
+}

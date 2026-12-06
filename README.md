@@ -1,0 +1,94 @@
+# Max Computer Manager
+
+A web app for managing stock, loans (money you owe) and credits (money owed to you), with staff accounts, access control and email alerts.
+
+- **Front end:** React and Vite, in `client/`
+- **Back end:** Node.js, Express and MySQL (`server.js`, `auth.js`, `db.js`, `mysql.js`, `notifier.js`); without `MYSQL_URL` it uses built-in SQLite
+
+## First-time setup
+
+```
+npm run setup
+```
+
+## Development (live preview)
+
+Run these in two terminals:
+
+```
+npm run server    # API on http://localhost:3000
+npm run client    # React app on http://localhost:5173  ← open this one
+```
+
+## Production
+
+```
+npm run build     # builds React into client/dist
+npm start         # serves the app and API together on http://localhost:3000
+                  #   /        → public online store (no login)
+                  #   /admin   → staff & admin dashboard
+```
+
+## Installable app (PWA)
+
+The store and the dashboard can be installed on phones and computers. Customers use **Install the app** in the store footer, and staff use **Install admin app** in the sidebar. On iPhone and iPad, open the site in Safari, tap **Share**, then **Add to Home Screen**.
+
+- `client/public/manifest.webmanifest` is the store app ("Max Computer", opens on `/`).
+- `client/public/admin.webmanifest` is the dashboard app ("Max Computer Admin", opens on `/admin`). `client/src/pwa.js` switches to it on `/admin`.
+- `client/public/sw.js` is the service worker. It runs only in the built app (`npm run build`) over HTTPS or on localhost:
+  - Product pictures and the public product list are kept so the store still opens offline.
+  - Logins, dashboard data, orders and checkout are never cached; they always come from the server.
+  - To clear old caches after changing this file, raise `VERSION` in it.
+- `client/public/icons/` holds the app icons, made from `logo-mark.png`. A larger, sharper logo (at least 512 px) would give sharper icons.
+
+## Putting it online
+
+- **[DEPLOY.md](DEPLOY.md)**: your own free Oracle Cloud server (Always Free), HTTPS and daily backups.
+- **[RENDER.md](RENDER.md)**: Render (paid with a disk, or free with a Turso database), Google sign-in, chat assistant and WhatsApp codes.
+
+## Accounts and access
+
+- **The first person to sign up becomes the Admin (owner).**
+- Anyone who signs up after that is **Staff, waiting for approval**. They can't log in until an admin approves them on the **Staff** page. If email is set up, the admin gets an email when someone signs up.
+- Admins can also add staff directly, reset passwords, disable accounts, and change roles.
+- Each staff member gets an access level for **Stock**, **Loans** and **Credits**:
+  - **No access:** the section is hidden from them.
+  - **View only:** they can look but not change anything.
+  - **Can edit:** they can add, change, delete and record payments.
+- Staff management, the activity log, settings and email are **admin only**.
+- The **Activity** page records who did what and when: logins, stock changes, payments and access changes.
+- After 5 wrong passwords, logins for that account and IP address are locked for 15 minutes.
+
+## Shop features (turn on in Settings → Shop features)
+
+All of these are **off** until an admin switches them on. A feature that's off is hidden and its server routes are blocked.
+
+| Feature | What it adds |
+|---|---|
+| Sales & receipts | A till screen with Cash, mobile money and card payments, printable receipts, and sales history. An unpaid balance becomes a **Credit**. Admins can void a sale. |
+| Serial numbers / IMEI | Each unit is added, sold and looked up by its serial number. |
+| Product details | Brand, model, specs, condition (New / Refurbished / Used) and a photo. |
+| Buying price & profit | A buying price for each product, plus profit reports. **Admin only.** |
+| Warranty tracking | A warranty period for each product, lookup by serial, receipt or customer, and claims. |
+| Customers | A customer list with purchase history, warranties and what each customer owes. Customers are saved automatically from sales. |
+| Suppliers & purchases | A record of stock you buy. An unpaid supplier balance becomes a **Loan**. |
+| Expenses | Running costs, so the profit report shows net profit. |
+| Staff sales report | Sales per staff member, in Reports. **Admin only.** |
+| Trade-ins | An old device taken as part payment goes into stock as a Used item. |
+
+Staff access to Sales, Customers, Suppliers and Expenses is set on the **Staff** page, the same way as Stock, Loans and Credits.
+
+## Email alerts setup
+
+1. Copy `.env.example` to `.env`.
+2. Fill in the SMTP settings. For Gmail, turn on 2-Step Verification and create an **App password** at https://myaccount.google.com/apppasswords. Put that app password in `SMTP_PASS`, not your normal Gmail password.
+3. Restart the server. Go to **Settings**, check the alert address, and click **Send alert email now** to test it.
+
+### When emails are sent
+- **Right away:** when a stock item falls to its low level or runs out, and when a new staff member signs up.
+- **Once a day** (after `NOTIFY_HOUR`): a summary of all low or out-of-stock items, plus loans and credits that are overdue or due within `REMINDER_DAYS`.
+
+The server has to be running for emails to go out.
+
+## Data
+Everything is stored in the MySQL database named in `MYSQL_URL` (see [MYSQL.md](MYSQL.md)); without `MYSQL_URL`, in `data/maxcomputer.db` (SQLite). To back up, use **Settings › Download backup** (one `.db` file either way).
