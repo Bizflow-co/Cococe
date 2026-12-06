@@ -44,7 +44,7 @@ import StorefrontAdmin from './pages/StorefrontAdmin.jsx';
 import { useInstall } from './pwa.js';
 import { useIdleLogout } from './idle.js';
 
-/** Sidebar link: install the dashboard as its own app ("Max Computer Admin"). */
+/** Sidebar link: install the dashboard as its own app ("COCOCE Admin"). */
 function InstallAdminApp({ toast }) {
   const { can, ios, install } = useInstall();
   if (!can) return null;
@@ -54,7 +54,7 @@ function InstallAdminApp({ toast }) {
       className="side-link"
       onClick={async () => {
         if (ios) toast('On iPhone / iPad: tap Share in Safari, then “Add to Home Screen”.');
-        else if (await install()) toast('Max Computer Admin installed');
+        else if (await install()) toast('COCOCE Admin installed');
       }}
     >
       <MonitorDown />
@@ -439,7 +439,7 @@ export default function App() {
     prevUnread.current = chatUnread;
   }, [chatUnread]);
 
-  // Show unread count in the browser tab title, e.g. "(2) Max Computer".
+  // Show unread count in the browser tab title, e.g. "(2) COCOCE".
   useEffect(() => {
     const base = document.title.replace(/^\(\d+\)\s*/, '');
     document.title = chatUnread > 0 ? `(${chatUnread}) ${base}` : base;
@@ -577,7 +577,7 @@ export default function App() {
       <div className="shell">
         <aside className={`sidebar ${sideOpen ? 'open' : ''}`}>
           <div className="brand mx-brand">
-            <img src="/logo-light.png" alt="Max Computer Ltd" />
+            <img src="/cococe-logo.png" alt="COCOCE LTD" />
           </div>
 
           {isAdmin(me) && (

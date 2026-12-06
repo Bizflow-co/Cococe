@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 
 /*
- * Installable app (PWA): the store installs as "Max Computer", the dashboard (/admin) as "Max Computer Admin".
+ * Installable app (PWA): the store installs as "COCOCE", the dashboard (/admin) as "COCOCE Admin".
  * The service worker (public/sw.js) only runs in the built app, not in `npm run dev`.
  */
 
@@ -10,7 +10,7 @@ export function setupPwa(isDashboard) {
   const link = document.querySelector('link[rel="manifest"]');
   if (link && isDashboard) link.href = '/admin.webmanifest';
   const theme = document.querySelector('meta[name="theme-color"]');
-  if (theme && isDashboard) theme.content = '#111111';
+  if (theme && isDashboard) theme.content = '#262626';
 
   if (import.meta.env.PROD && 'serviceWorker' in navigator) {
     window.addEventListener('load', () => {

@@ -120,7 +120,7 @@ export default function AuthPage({ onLoggedIn, notice, initialMode = 'login' }) 
     <div className="auth">
       <section className={`auth-art ${isAdmin ? 'admin' : ''}`}>
         <div className="brand mx-brand">
-          <img src="/logo-light.png" alt="Max Computer Ltd" />
+          <img src="/cococe-logo.png" alt="COCOCE LTD" />
         </div>
         <div>
           <h2>{art.title}</h2>
