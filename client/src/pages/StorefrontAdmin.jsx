@@ -107,9 +107,16 @@ export default function StorefrontAdmin({ intent }) {
           rows: 5,
           full: true,
         },
+        {
+          name: 'compare_price',
+          label: 'Price before discount',
+          help: 'Optional. Shown crossed out on the store; the product joins the Flash sale.',
+          type: 'number',
+          full: true,
+        },
       ],
       onSave: async (d) => {
-        const body = { store_description: d.store_description };
+        const body = { store_description: d.store_description, compare_price: d.compare_price ?? '' };
         if ((d.image || '') !== (item.image || '')) body.image = d.image || '';
         await api(`/stock/${item.id}/store`, { method: 'PUT', body });
         toast('Listing updated');

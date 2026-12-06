@@ -41,6 +41,9 @@ import {
   SquarePlus,
   EllipsisVertical,
   MonitorDown,
+  Heart,
+  Zap,
+  RotateCcw,
 } from 'lucide-react';
 import {
   navigate,
@@ -66,6 +69,8 @@ function readRoute() {
   if (m) return { page: 'product', id: Number(m[1]) };
   if (path === '/products') return { page: 'catalog', qs: new URLSearchParams(location.search) };
   if (path === '/checkout') return { page: 'checkout' };
+  if (path === '/cart') return { page: 'cart' };
+  if (path === '/wishlist') return { page: 'wishlist' };
   if (path === '/signin') return { page: 'signin', next: new URLSearchParams(location.search).get('next') || '' };
   const ao = path.match(/^\/account\/orders\/(WEB-\d+)$/);
   if (ao) return { page: 'account', section: 'orders', no: ao[1] };
@@ -98,6 +103,21 @@ const catalogUrl = (params = {}) => {
 
 /* ---------- helpers ---------- */
 const CART_KEY = 'maxcomputer-cart';
+const WISH_KEY = 'cococe-wishlist';
+const loadWish = () => {
+  try {
+    return JSON.parse(localStorage.getItem(WISH_KEY) || '[]').filter(Number.isFinite);
+  } catch {
+    return [];
+  }
+};
+// Prices in Rwandan francs also show a rough US dollar figure ("≈ $640").
+const USD_RATE = 1390; // RWF per US dollar, approximate
+const isRwf = (cur) => !cur || /^(rwf|frw)$/i.test(String(cur).trim());
+const usd = (n) => '$' + Math.round(Number(n || 0) / USD_RATE).toLocaleString('en-US');
+/** Percent off when the product has a higher price before discount, else 0. */
+const discountOf = (p) =>
+  p.compare_price > p.price ? Math.round((1 - p.price / p.compare_price) * 100) : 0;
 const loadCart = () => {
   try {
     return JSON.parse(localStorage.getItem(CART_KEY) || '[]');

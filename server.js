@@ -269,6 +269,8 @@ function storeItem(s) {
     screen: s.screen,
     condition: s.item_condition || 'new',
     price: s.unit_price || 0,
+    // only a higher earlier price counts as a discount
+    compare_price: s.compare_price > (s.unit_price || 0) ? s.compare_price : null,
     image: storeImg('p', s.id, s.image),
     warranty_months: hasFeature('warranty') ? s.warranty_months || 0 : 0,
     description: s.store_description || '',
@@ -1017,9 +1019,16 @@ app.put(
       throw new Error('The photo is too large or not an image');
     const featured =
       req.body.featured === undefined ? item.featured || 0 : truthy(req.body.featured) ? 1 : 0;
+    let compare = item.compare_price ?? null;
+    if (req.body.compare_price !== undefined) {
+      compare = req.body.compare_price === '' || req.body.compare_price == null ? null : Number(req.body.compare_price);
+      if (compare !== null && !(Number.isFinite(compare) && compare >= 0))
+        throw new Error('The price before discount must be a number');
+      if (compare === 0) compare = null;
+    }
     db.prepare(
-      "UPDATE stock SET on_store = ?, store_description = ?, image = ?, featured = ?, updated_at = datetime('now') WHERE id = ?",
-    ).run(on, desc, image, featured, item.id);
+      "UPDATE stock SET on_store = ?, store_description = ?, image = ?, featured = ?, compare_price = ?, updated_at = datetime('now') WHERE id = ?",
+    ).run(on, desc, image, featured, compare, item.id);
     if (on !== item.on_store)
       logActivity(req.user, on ? 'Listed on storefront' : 'Removed from storefront', item.name);
     if (featured !== (item.featured || 0))
