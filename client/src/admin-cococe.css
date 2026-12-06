@@ -67,6 +67,23 @@
   color: var(--primary);
 }
 
+/* the + (quick add) button sits in a .profile box whose "no background" rule
+   used to win, leaving it white on every page but the dashboard */
+.shell .profile > .fab {
+  background: var(--primary);
+  color: #fff;
+  justify-content: center;
+}
+.shell .profile > .fab:hover,
+.shell .profile > .fab:focus-visible {
+  background: #fff;
+  color: var(--primary);
+}
+.shell .page-head.dashboard-page-head .profile > .fab {
+  background: #fff;
+  color: #262626;
+}
+
 /* red glows (the base used the old green) */
 .shell .fab {
   box-shadow: 0 8px 20px rgba(237, 28, 36, 0.4);

@@ -848,3 +848,24 @@
     font-size: 24px;
   }
 }
+
+/* search box and priority filter on one line, like the other page toolbars */
+.ws-tools .search-inline {
+  position: relative;
+  flex: 1 1 240px;
+}
+.ws-tools .search-inline svg {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 16px;
+  color: var(--muted);
+}
+.ws-tools .search-inline input {
+  padding-left: 36px;
+}
+.ws-tools select {
+  width: auto;
+  min-width: 150px;
+}

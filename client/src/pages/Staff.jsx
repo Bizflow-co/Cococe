@@ -13,6 +13,7 @@ const LEVELS = [
 // Every admin-panel section that can be given to staff. `feature` = needs that shop feature switched on in Settings.
 export const MODULES = [
   { key: 'sales', label: 'Sales', feature: 'sales' },
+  { key: 'installments', label: 'Installments', only: 'accountant' },
   { key: 'proformas', label: 'Proforma invoices' },
   { key: 'deliveries', label: 'Delivery notes' },
   { key: 'stock', label: 'Stock' },
@@ -27,6 +28,8 @@ export const MODULES = [
   { key: 'credits', label: 'Credits (owed to me)' },
   { key: 'reports', label: 'Reports' },
   { key: 'activity', label: 'Activity log' },
+  { key: 'repairs', label: 'Workshop: repairs', only: 'technician' },
+  { key: 'installations', label: 'Workshop: installations', only: 'technician' },
 ];
 
 // Staff types: a label plus a starting set of access. The admin can still change any section.
@@ -34,9 +37,10 @@ const TYPES = {
   accountant: {
     label: 'Accountant',
     icon: Calculator,
-    text: 'Money: sales records, invoices, expenses, loans, credits and reports.',
+    text: 'Money: sales records, installments, invoices, expenses, loans, credits and reports.',
     perms: {
       sales: 'view',
+      installments: 'edit',
       proformas: 'edit',
       deliveries: 'view',
       stock: 'view',
@@ -67,8 +71,10 @@ const TYPES = {
   technician: {
     label: 'Technician',
     icon: Wrench,
-    text: 'Technical: stock, warranty checks, delivery notes and online orders.',
+    text: 'Technical: workshop repairs and installations, stock, warranty checks, delivery notes and online orders.',
     perms: {
+      repairs: 'edit',
+      installations: 'edit',
       stock: 'view',
       warranty: 'view',
       deliveries: 'view',

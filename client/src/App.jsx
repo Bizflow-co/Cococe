@@ -161,7 +161,7 @@ const TABS = [
     label: 'Installments',
     icon: CalendarRange,
     sub: 'Products sold now and paid over time under a signed agreement',
-    allowed: () => false, // removed from Max Computer
+    allowed: (me) => canView(me, 'installments'),
   },
   {
     id: 'proformas',
@@ -217,7 +217,7 @@ const TABS = [
     label: 'Workshop',
     icon: Wrench,
     sub: 'Repair tickets, installations and a stock count of what is in the workshop',
-    allowed: () => false, // removed from Max Computer
+    allowed: (me) => canView(me, 'repairs') || canView(me, 'installations'),
   },
   {
     id: 'customers',
@@ -516,6 +516,11 @@ export default function App() {
       : [
           hasFeature(me, 'sales') &&
             canEdit(me, 'sales') && { label: 'New sale', icon: ShoppingCart, tab: 'sales' },
+          canEdit(me, 'installments') && {
+            label: 'New installment sale',
+            icon: CalendarRange,
+            tab: 'installments',
+          },
           canEdit(me, 'proformas') && { label: 'New proforma', icon: FileText, tab: 'proformas' },
           canEdit(me, 'deliveries') && {
             label: 'New delivery note',
@@ -523,6 +528,18 @@ export default function App() {
             tab: 'deliveries',
           },
           canEdit(me, 'stock') && { label: 'Add stock item', icon: Package, tab: 'stock' },
+          canEdit(me, 'repairs') && {
+            label: 'New repair ticket',
+            icon: Wrench,
+            tab: 'workshop',
+            sub: 'repairs',
+          },
+          canEdit(me, 'installations') && {
+            label: 'Schedule installation',
+            icon: CalendarClock,
+            tab: 'workshop',
+            sub: 'installations',
+          },
           hasFeature(me, 'suppliers') &&
             canEdit(me, 'suppliers') && { label: 'Record purchase', icon: Truck, tab: 'purchases' },
           hasFeature(me, 'customers') &&

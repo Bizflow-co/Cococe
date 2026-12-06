@@ -27,6 +27,7 @@ import {
   ArrowLeft,
   MessageCircle,
   Heart,
+  Briefcase,
 } from 'lucide-react';
 import { Link, navigate, replaceUrl, getJSON, sendJSON, rememberedOrders } from '../storeLib.jsx';
 
@@ -89,6 +90,8 @@ export function SignInPage({ me, next, onSignedIn, codeChannel }) {
   const [done, setDone] = useState('');
   const [otp, setOtp] = useState(null); // { ticket, phone, resend_after } while a WhatsApp code is due
   const [badPhone, setBadPhone] = useState(false);
+  const [asStaff, setAsStaff] = useState(false); // Sign up as COCOCE staff (needs the admin's approval)
+  const [doneSub, setDoneSub] = useState('Signing you in…');
   const target =
     next && next.startsWith('/') && !next.startsWith('//') && !next.startsWith('/admin')
       ? next
@@ -155,6 +158,22 @@ export function SignInPage({ me, next, onSignedIn, codeChannel }) {
     setBusy(true);
     try {
       if (!isReg && (await staffSignIn())) return setBusy(false);
+      if (isReg && asStaff) {
+        const r = await sendJSON('/auth/signup', {
+          name: f.name,
+          email: f.email,
+          password: f.password,
+        });
+        if (r.status === 'active') {
+          // the very first account on a new install becomes the owner/admin
+          setDone(`Welcome, ${f.name.split(' ')[0]}!`);
+          setTimeout(() => location.assign('/admin'), 700);
+        } else {
+          setDoneSub('An admin must approve your staff account. Then log in here with the same email and password.');
+          setDone('Request sent');
+        }
+        return setBusy(false);
+      }
       const r = isReg
         ? await accountApi.register({
             name: f.name,
@@ -209,7 +228,7 @@ export function SignInPage({ me, next, onSignedIn, codeChannel }) {
                 <Check />
               </span>
               <h1>{done}</h1>
-              <p className="st-auth-sub">Signing you in…</p>
+              <p className="st-auth-sub">{doneSub}</p>
             </div>
           ) : otp ? (
             <OtpStep
@@ -249,11 +268,30 @@ export function SignInPage({ me, next, onSignedIn, codeChannel }) {
                 <h1>{isReg ? 'Create your account' : 'Welcome back'}</h1>
                 <p className="st-auth-sub">
                   {isReg
-                    ? 'Register once, then sign in any time to follow your orders.'
-                    : 'Sign in with your email and password.'}
+                    ? asStaff
+                      ? 'Ask for a staff account. You can log in once an admin approves it.'
+                      : 'Register once, then sign in any time to follow your orders.'
+                    : 'One login for customers, staff and admin. Staff and admin go straight to the dashboard.'}
                 </p>
 
                 <form className="st-auth-form" onSubmit={submit}>
+                  {isReg && (
+                    <label className="st-auth-staff">
+                      <input
+                        type="checkbox"
+                        checked={asStaff}
+                        onChange={(e) => {
+                          setAsStaff(e.target.checked);
+                          setError('');
+                        }}
+                      />
+                      <Briefcase />
+                      <span>
+                        <b>I work at COCOCE</b>
+                        <small>Request a staff account instead of a customer account</small>
+                      </span>
+                    </label>
+                  )}
                   {isReg && (
                     <AuthField icon={UserRound} label="Full name" i={0}>
                       <input
@@ -276,7 +314,7 @@ export function SignInPage({ me, next, onSignedIn, codeChannel }) {
                       placeholder="you@example.com"
                     />
                   </AuthField>
-                  {isReg && (
+                  {isReg && !asStaff && (
                     <AuthField
                       icon={Phone}
                       label={twoStep ? 'WhatsApp phone number' : 'Phone number'}
@@ -341,7 +379,8 @@ export function SignInPage({ me, next, onSignedIn, codeChannel }) {
                       <span className="st-auth-spin" aria-label="Please wait" />
                     ) : (
                       <>
-                        {isReg ? 'Create account' : 'Log in'} <ArrowRight />
+                        {isReg ? (asStaff ? 'Request staff access' : 'Create account') : 'Log in'}{' '}
+                        <ArrowRight />
                       </>
                     )}
                   </button>
