@@ -13,7 +13,11 @@ const LEVELS = [
 // Every admin-panel section that can be given to staff. `feature` = needs that shop feature switched on in Settings.
 export const MODULES = [
   { key: 'sales', label: 'Sales', feature: 'sales' },
-  { key: 'installments', label: 'Installments', only: 'accountant' },
+  {
+    key: 'installments',
+    label: 'Installment sales (agreements, buyer ID, payments)',
+    only: 'accountant',
+  },
   { key: 'proformas', label: 'Proforma invoices' },
   { key: 'deliveries', label: 'Delivery notes' },
   { key: 'stock', label: 'Stock' },
@@ -26,10 +30,15 @@ export const MODULES = [
   { key: 'expenses', label: 'Expenses', feature: 'expenses' },
   { key: 'loans', label: 'Loans (I owe)' },
   { key: 'credits', label: 'Credits (owed to me)' },
+  // One row that sets both the repairs and installations sections (technicians only).
+  {
+    key: 'repairs',
+    label: 'Workshop (repairs, installations & workshop stock)',
+    only: 'technician',
+    with: 'installations',
+  },
   { key: 'reports', label: 'Reports' },
   { key: 'activity', label: 'Activity log' },
-  { key: 'repairs', label: 'Workshop: repairs', only: 'technician' },
-  { key: 'installations', label: 'Workshop: installations', only: 'technician' },
 ];
 
 // Staff types: a label plus a starting set of access. The admin can still change any section.
@@ -37,7 +46,7 @@ const TYPES = {
   accountant: {
     label: 'Accountant',
     icon: Calculator,
-    text: 'Money: sales records, installments, invoices, expenses, loans, credits and reports.',
+    text: 'Money: sales records, invoices, expenses, loans, credits and reports.',
     perms: {
       sales: 'view',
       installments: 'edit',
@@ -71,7 +80,7 @@ const TYPES = {
   technician: {
     label: 'Technician',
     icon: Wrench,
-    text: 'Technical: workshop repairs and installations, stock, warranty checks, delivery notes and online orders.',
+    text: 'Workshop: repairs, installations, spare parts (from stock), warranty checks.',
     perms: {
       repairs: 'edit',
       installations: 'edit',

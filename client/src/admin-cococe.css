@@ -32,8 +32,17 @@
   --dash-line: #e8e8eb;
 }
 
-.shell {
-  font-family: Poppins, Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
+/* text in Plus Jakarta Sans like Smarthub (compact tables and forms),
+   page titles and headings in COCOCE's Poppins */
+.shell,
+.modal {
+  font-family: 'Plus Jakarta Sans', Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+.shell .page-head h1,
+.shell .brand,
+.modal > h2,
+.modal h2:first-child {
+  font-family: Poppins, 'Plus Jakarta Sans', system-ui, sans-serif;
 }
 
 /* sidebar: COCOCE mark in the white tile, name beside it */
@@ -106,4 +115,14 @@
 }
 .auth-art .mx-brand img {
   height: 48px;
+}
+
+/* staff page: staff-type cards in COCOCE red (the base used green) */
+.staff-type svg {
+  color: var(--primary);
+}
+.staff-type.on {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  box-shadow: 0 0 0 3px rgba(237, 28, 36, 0.12);
 }
