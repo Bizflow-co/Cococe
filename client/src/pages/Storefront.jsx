@@ -187,9 +187,9 @@ const CONDITION = { new: 'Brand new', refurbished: 'Refurbished', used: 'Used' }
 // The shop phone may hold several numbers ("+250 787… / +250 784…"): links use the first one.
 const firstPhone = (phone) => String(phone || '').split(/\s*(?:\/|,|;|\bor\b)\s*/i)[0].trim();
 const telHref = (phone) => 'tel:' + firstPhone(phone).replace(/[^\d+]/g, '');
-// Every WhatsApp link on the store goes to this one number (+250 781 688 651),
+// Every WhatsApp link on the store goes to this one number (+250 787 195 425, COCOCE),
 // whatever phone numbers are set in Settings.
-const SHOP_WHATSAPP = '250781688651';
+const SHOP_WHATSAPP = '250787195425';
 // eslint-disable-next-line no-unused-vars
 const waLink = (shop, text) => `https://wa.me/${SHOP_WHATSAPP}?text=${encodeURIComponent(text)}`;
 
@@ -200,7 +200,7 @@ export default function Storefront() {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [cart, setCart] = useState(loadCart);
-  const [cartOpen, setCartOpen] = useState(false);
+  const [wish, setWish] = useState(loadWish);
   const [quote, setQuote] = useState(null); // { product?, qty? } when the quote form is open
   const [toast, setToast] = useState(null);
   const toastTimer = useRef();
@@ -247,6 +247,15 @@ export default function Storefront() {
   useEffect(() => {
     saveCart(cart);
   }, [cart]);
+  useEffect(() => {
+    try {
+      localStorage.setItem(WISH_KEY, JSON.stringify(wish));
+    } catch {}
+  }, [wish]);
+  const toggleWish = useCallback(
+    (id) => setWish((w) => (w.includes(id) ? w.filter((x) => x !== id) : [id, ...w])),
+    [],
+  );
   const [cartNote, setCartNote] = useState('');
   const online = useOnline();
   // back online: refresh stock and prices
@@ -290,11 +299,11 @@ export default function Storefront() {
   const money = useCallback(
     (n) => {
       const v = Number(n || 0);
-      const s = v.toLocaleString(undefined, {
+      const s = v.toLocaleString('en-US', {
         minimumFractionDigits: Number.isInteger(v) ? 0 : 2,
         maximumFractionDigits: 2,
       });
-      return shop.currency ? `${s} ${shop.currency}` : s;
+      return `${shop.currency || 'RWF'} ${s}`;
     },
     [shop.currency],
   );
@@ -331,7 +340,7 @@ export default function Storefront() {
   }, [products, data]);
 
   useEffect(() => {
-    const name = shop.name || 'Max Computer';
+    const name = 'COCOCE';
     const p = route.page === 'product' ? byId[route.id] : null;
     const info = route.page === 'info' && INFO_PAGES.find((x) => x.key === route.key);
     document.title = p
@@ -340,7 +349,9 @@ export default function Storefront() {
         ? `${info.title} · ${name}`
         : route.page === 'catalog'
           ? `Shop · ${name}`
-          : `${name} · Laptops, phones & gadgets`;
+          : route.page === 'cart'
+            ? `Your cart · ${name}`
+            : `${name} · Your wish is our Priority`;
   }, [route, byId, shop.name]);
 
   const lines = cart
@@ -372,7 +383,21 @@ export default function Storefront() {
   const openQuote = (opts = {}) => setQuote(opts);
 
   const payments = data?.payments || [];
-  const ctx = { shop, products, categories, brands, money, addToCart, openQuote, payments, me };
+  const showUsd = isRwf(shop.currency);
+  const ctx = {
+    shop,
+    products,
+    categories,
+    brands,
+    money,
+    addToCart,
+    openQuote,
+    payments,
+    me,
+    wish,
+    toggleWish,
+    showUsd,
+  };
 
   return (
     <div className="st">
@@ -382,10 +407,10 @@ export default function Storefront() {
       <Header
         categories={categories}
         count={count}
+        wishCount={wish.length}
         route={route}
         me={me}
-        onCart={() => setCartOpen(true)}
-        onQuote={() => openQuote()}
+        showUsd={showUsd}
       />
 
       <main id="main" className="st-main">
@@ -422,6 +447,10 @@ export default function Storefront() {
         {data && route.page === 'home' && <Home {...ctx} />}
         {data && route.page === 'catalog' && <Catalog {...ctx} qs={route.qs} />}
         {data && route.page === 'product' && <ProductPage {...ctx} id={route.id} />}
+        {data && route.page === 'cart' && (
+          <CartPage {...ctx} lines={lines} setQty={setQty} note={cartNote} />
+        )}
+        {data && route.page === 'wishlist' && <WishlistPage {...ctx} />}
         {data && route.page === 'checkout' && (
           <Checkout {...ctx} lines={lines} setQty={setQty} onPlaced={() => setCart([])} />
         )}
@@ -452,7 +481,7 @@ export default function Storefront() {
         )}
       </main>
 
-      <Footer shop={shop} categories={categories} onQuote={() => openQuote()} />
+      <Footer shop={shop} categories={categories} payments={payments} />
       <AddToHomeBar />
       {data && shop?.assistant && route.page !== 'checkout' && (
         <StoreAssistant
@@ -477,23 +506,12 @@ export default function Storefront() {
             className="st-toast-btn"
             onClick={() => {
               setToast(null);
-              setCartOpen(true);
+              navigate('/cart');
             }}
           >
             View cart
           </button>
         </div>
-      )}
-      {cartOpen && (
-        <CartDrawer
-          lines={lines}
-          money={money}
-          setQty={setQty}
-          payments={payments}
-          note={cartNote}
-          onClear={() => setCart([])}
-          onClose={() => setCartOpen(false)}
-        />
       )}
       {quote && (
         <QuoteModal
@@ -510,16 +528,16 @@ export default function Storefront() {
 
 /* ---------------------------- header & footer ---------------------------- */
 
-/** The Max Computer Ltd logo; `light` is the version for dark backgrounds (white instead of black). */
-function Logo({ light }) {
+/** The COCOCE logo; `boxed` puts it on a white rounded tile (for dark backgrounds). */
+function Logo({ boxed }) {
   return (
-    <Link to="/" className={`mx-logo ${light ? 'light' : ''}`} aria-label="Max Computer home">
-      <img src={light ? '/logo-light.png' : '/logo.png'} alt="Max Computer Ltd" />
+    <Link to="/" className={`cc-logo ${boxed ? 'boxed' : ''}`} aria-label="COCOCE home">
+      <img src="/cococe-logo.png" alt="COCOCE · Your wish is our Priority" />
     </Link>
   );
 }
 
-function Header({ categories, count, route, me, onCart, onQuote }) {
+function Header({ categories, count, wishCount, route, me, showUsd }) {
   const qs = route.page === 'catalog' ? route.qs : null;
   const [q, setQ] = useState(qs?.get('q') || '');
   useEffect(() => {
@@ -530,82 +548,89 @@ function Header({ categories, count, route, me, onCart, onQuote }) {
     navigate(catalogUrl({ q: q.trim(), cat: qs?.get('cat') || '' }));
   };
   const activeCat = qs?.get('cat') || '';
-  const offers = qs?.get('sort') === 'offers';
-  const allOn = route.page === 'catalog' && !activeCat && !offers;
+  const flash = qs?.get('sort') === 'offers';
+  const allOn = route.page === 'catalog' && !activeCat && !flash;
 
   return (
-    <header className="st-header mx-header">
-      <div className="mx-announce">
-        1-day delivery · 1-year warranty · Pay by Mobile Money, bank transfer or cash
-      </div>
-
-      <div className="mx-bar">
-        <div className="st-wrap mx-bar-in">
-          <Logo />
-          <form className="mx-search" role="search" onSubmit={submit}>
-            <label className="st-sr" htmlFor="st-q">
-              Search products
-            </label>
-            <input
-              id="st-q"
-              type="search"
-              placeholder="Search laptops, phones, accessories"
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-            />
-            <button type="submit">
-              <Search className="mx-search-ico" />
-              <span>Search</span>
-            </button>
-          </form>
-          <div className="mx-actions">
-            <Link
-              to={me ? '/account' : '/signin'}
-              className="mx-signin"
-              aria-label={me ? `My account${me.unread ? `, ${me.unread} new notifications` : ''}` : 'Sign in'}
-            >
-              {me?.picture ? (
-                <img className="st-avatar" src={me.picture} alt="" referrerPolicy="no-referrer" />
-              ) : (
-                <UserRound className="mx-signin-ico" />
-              )}
-              <span>{me ? `Hi, ${me.name.split(' ')[0]}` : 'Sign in'}</span>
-              {me?.unread > 0 && <i>{me.unread}</i>}
-            </Link>
-            <button
-              className="mx-cart"
-              onClick={onCart}
-              aria-label={`Cart, ${count} item${count === 1 ? '' : 's'}`}
-            >
-              <ShoppingCart />
-              <span>Cart ({count})</span>
-            </button>
-          </div>
+    <header className="cc-header">
+      <div className="cc-topbar">
+        <div className="st-wrap cc-topbar-in">
+          <span>Same-day delivery in Kigali on orders before 2 PM</span>
+          <nav className="cc-topbar-links" aria-label="Help">
+            <Link to={me ? '/account/tracking' : '/signin?next=/account/tracking'}>Track order</Link>
+            <Link to="/faq">Help</Link>
+            {showUsd && <span title="Prices in Rwandan francs, with an approximate US dollar figure">RWF · USD</span>}
+          </nav>
         </div>
       </div>
 
-      <nav className="mx-nav" aria-label="Store">
-        <div className="st-wrap mx-nav-in">
-          <div className="mx-nav-links">
-            <Link to="/products" className={allOn ? 'on' : ''}>
-              All products
+      <div className="st-wrap cc-bar">
+        <Logo />
+        <form className="cc-search" role="search" onSubmit={submit}>
+          <label className="st-sr" htmlFor="st-q">
+            Search products
+          </label>
+          <Search className="cc-search-ico" aria-hidden="true" />
+          <input
+            id="st-q"
+            type="search"
+            placeholder="Search laptops, phones, accessories…"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+          />
+          <button type="submit">Search</button>
+        </form>
+        <div className="cc-actions">
+          <Link
+            to={me ? '/account' : '/signin'}
+            className="cc-act"
+            aria-label={me ? `My account${me.unread ? `, ${me.unread} new notifications` : ''}` : 'Account, sign in'}
+          >
+            {me?.picture ? (
+              <img className="st-avatar" src={me.picture} alt="" referrerPolicy="no-referrer" />
+            ) : (
+              <UserRound />
+            )}
+            <span>{me ? me.name.split(' ')[0] : 'Account'}</span>
+            {me?.unread > 0 && <i className="cc-dot">{me.unread}</i>}
+          </Link>
+          <Link
+            to="/wishlist"
+            className="cc-act"
+            aria-label={`Wishlist, ${wishCount} item${wishCount === 1 ? '' : 's'}`}
+          >
+            <Heart />
+            <span>Wishlist</span>
+          </Link>
+          <Link
+            to="/cart"
+            className="cc-cart"
+            aria-label={`Cart, ${count} item${count === 1 ? '' : 's'}`}
+          >
+            <ShoppingCart />
+            <span>Cart</span>
+            <i>{count}</i>
+          </Link>
+        </div>
+      </div>
+
+      <nav className="cc-nav" aria-label="Categories">
+        <div className="st-wrap cc-nav-in">
+          <Link to="/products" className={`hot ${allOn ? 'on' : ''}`}>
+            All categories
+          </Link>
+          {categories.slice(0, 7).map((c) => (
+            <Link
+              key={c.name}
+              to={catalogUrl({ cat: c.name })}
+              className={activeCat === c.name ? 'on' : ''}
+            >
+              {c.name}
             </Link>
-            {categories.slice(0, 5).map((c) => (
-              <Link
-                key={c.name}
-                to={catalogUrl({ cat: c.name })}
-                className={activeCat === c.name ? 'on' : ''}
-              >
-                {c.name}
-              </Link>
-            ))}
-            <Link to={catalogUrl({ sort: 'offers' })} className={`offers${offers ? ' on' : ''}`}>
-              Offers
-            </Link>
-          </div>
-          <button className="mx-nav-quote" onClick={onQuote}>
-            Request proforma
-          </button>
+          ))}
+          <Link to={catalogUrl({ sort: 'offers' })} className={`hot ${flash ? 'on' : ''}`}>
+            Flash sale
+          </Link>
         </div>
       </nav>
     </header>
@@ -643,7 +668,7 @@ function HomeScreenHelp({ onClose }) {
           <b>Chrome or Edge:</b> click the install icon{' '}
           <MonitorDown aria-hidden="true" className="st-inline-ico" /> at the right end of the
           address bar, then <b>Install</b>. Or open the browser menu (⋮ or …) and choose{' '}
-          <b>Install Max Computer</b> (in Edge: <b>Apps → Install this site as an app</b>; in Chrome:{' '}
+          <b>Install COCOCE</b> (in Edge: <b>Apps → Install this site as an app</b>; in Chrome:{' '}
           <b>Cast, save and share → Install page as app</b>).
         </>,
         <>
@@ -651,7 +676,7 @@ function HomeScreenHelp({ onClose }) {
         </>,
         <>
           <b>Firefox:</b> it can't install websites; press <b>Ctrl + D</b> (⌘ + D on Mac) to
-          bookmark Max Computer instead, or open it in Chrome or Edge.
+          bookmark COCOCE instead, or open it in Chrome or Edge.
         </>,
         <>
           On your <b>phone</b>, open this site and tap <b>Get app</b> at the top.
@@ -671,7 +696,7 @@ function HomeScreenHelp({ onClose }) {
             <SquarePlus aria-hidden="true" className="st-inline-ico" />.
           </>,
           <>
-            Tap <b>Add</b>. Max Computer now opens from your home screen like an app.
+            Tap <b>Add</b>. COCOCE now opens from your home screen like an app.
           </>,
         ]
       : [
@@ -683,7 +708,7 @@ function HomeScreenHelp({ onClose }) {
             Tap <b>Add to Home screen</b> or <b>Install app</b>.
           </>,
           <>
-            Tap <b>Add</b> / <b>Install</b>. Max Computer now opens from your home screen like an app.
+            Tap <b>Add</b> / <b>Install</b>. COCOCE now opens from your home screen like an app.
           </>,
         ];
   return (
@@ -699,7 +724,7 @@ function HomeScreenHelp({ onClose }) {
       >
         <div className="st-sheet-head">
           <div>
-            <h2>{desktop ? 'Install Max Computer on this computer' : 'Add Max Computer to your home screen'}</h2>
+            <h2>{desktop ? 'Install COCOCE on this computer' : 'Add COCOCE to your home screen'}</h2>
             <small>
               {desktop
                 ? 'It opens in its own window, like an app.'
@@ -748,7 +773,7 @@ function AddToHomeBar() {
       <div className="st-a2hs" role="region" aria-label="Add to Home Screen">
         <img src="/icons/icon-192.png" alt="" width="40" height="40" />
         <span className="st-a2hs-text">
-          <b>Add Max Computer to your home screen</b>
+          <b>Add COCOCE to your home screen</b>
           <small>Shop in one tap, like an app</small>
         </span>
         <button className="st-btn primary sm" onClick={add}>
@@ -779,63 +804,65 @@ function InstallApp() {
   );
 }
 
-function Footer({ shop, categories, onQuote }) {
+function Footer({ shop, categories, payments }) {
   const year = new Date().getFullYear();
-  const wa = waLink(shop, `Hello ${shop.name || 'Max Computer'}, I have a question.`);
-  const company = (shop.name || 'Max Computer Ltd').toUpperCase();
-  const phones = String(shop.phone || '')
-    .split(/\s*(?:\/|,|;)\s*/)
-    .filter(Boolean);
+  const ids = new Set(payments.map((p) => p.id));
   return (
-    <footer className="mx-footer">
-      <div className="st-wrap mx-footer-grid">
-        <div className="mx-footer-about">
-          <Logo light />
-          <p>{company}</p>
-          {shop.tin && <p>TIN {shop.tin}</p>}
-          {shop.address && <p>{shop.address}</p>}
+    <footer className="cc-footer">
+      <div className="st-wrap cc-footer-grid">
+        <div className="cc-footer-about">
+          <Logo boxed />
+          <p>Genuine electronics, delivered across Rwanda.</p>
+          <h3>We accept</h3>
+          <div className="cc-paybadges">
+            {(ids.has('mtn') || !ids.size) && <span className="pb mtn">MTN MoMo</span>}
+            {(ids.has('airtel') || !ids.size) && <span className="pb airtel">Airtel Money</span>}
+            <span className="pb visa">VISA</span>
+            <span className="pb mc">Mastercard</span>
+            <span className="pb cash">Cash on delivery</span>
+          </div>
         </div>
         <div>
           <h3>Shop</h3>
-          <Link to="/products">All products</Link>
           {categories.slice(0, 4).map((c) => (
             <Link key={c.name} to={catalogUrl({ cat: c.name })}>
               {c.name}
             </Link>
           ))}
+          <Link to={catalogUrl({ sort: 'offers' })}>Flash sale</Link>
         </div>
         <div>
           <h3>Help</h3>
-          <Link to="/delivery">Delivery</Link>
-          <Link to="/returns">Warranty</Link>
-          <Link to="/faq">Payment methods</Link>
-          <button onClick={onQuote}>Request proforma</button>
+          <Link to="/account/tracking">Track an order</Link>
+          <Link to="/returns">Returns &amp; warranty</Link>
+          <Link to="/delivery">Store pickup</Link>
+          <Link to="/contact">Contact us</Link>
           <InstallApp />
         </div>
         <div>
           <h3>Contact</h3>
-          {phones.map((ph) => (
-            <a key={ph} href={telHref(ph)}>
-              {ph}
-            </a>
-          ))}
+          {String(shop.phone || '')
+            .split(/\s*(?:\/|,|;)\s*/)
+            .filter(Boolean)
+            .map((ph) => (
+              <a key={ph} href={telHref(ph)}>
+                {ph}
+              </a>
+            ))}
           {shop.email && <a href={`mailto:${shop.email}`}>{shop.email}</a>}
-          {wa && (
-            <a href={wa} target="_blank" rel="noreferrer">
-              WhatsApp us
-            </a>
-          )}
+          <a href={waLink(shop, 'Hello COCOCE, I have a question.')} target="_blank" rel="noreferrer">
+            WhatsApp us
+          </a>
+          {shop.address && <span className="cc-footer-addr">{shop.address}</span>}
         </div>
       </div>
-      <div className="mx-footer-base">
-        <div className="st-wrap mx-footer-base-in">
-          <span>
-            © {year} {company} · Mobile Money · Bank transfer · Cash
-          </span>
-          <span className="mx-footer-legal">
-            <span className="mx-powered">Powered by BizFlow</span>
+      <div className="cc-footer-base">
+        <div className="st-wrap cc-footer-base-in">
+          <span>© {year} COCOCE · Kigali, Rwanda</span>
+          <span className="cc-footer-legal">
             <Link to="/privacy">Privacy</Link>
             <Link to="/terms">Terms</Link>
+            <span>Your wish is our Priority</span>
           </span>
         </div>
       </div>
@@ -845,8 +872,47 @@ function Footer({ shop, categories, onQuote }) {
 
 /* --------------------------------- home --------------------------------- */
 
-function Home({ shop, products, categories, brands = [], money, addToCart, openQuote }) {
-  const [shown, setShown] = useState(12);
+/** Seconds left until local midnight, ticking: the Flash sale runs day by day. */
+function useUntilMidnight() {
+  const left = () => {
+    const now = new Date();
+    const end = new Date(now);
+    end.setHours(24, 0, 0, 0);
+    return Math.max(0, Math.floor((end - now) / 1000));
+  };
+  const [s, setS] = useState(left);
+  useEffect(() => {
+    const t = setInterval(() => setS(left()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  return [Math.floor(s / 3600), Math.floor((s % 3600) / 60), s % 60].map((n) =>
+    String(n).padStart(2, '0'),
+  );
+}
+
+/** "RWF 1.52M" style price for small tiles. */
+const shortMoney = (n, cur) => {
+  const v = Number(n || 0);
+  const s =
+    v >= 1e6 ? `${+(v / 1e6).toFixed(2)}M` : v >= 1e4 ? `${Math.round(v / 1000)}K` : v.toLocaleString('en-US');
+  return `${cur || 'RWF'} ${s}`;
+};
+
+function HeroTile({ p, className, label, children }) {
+  if (!p) return <div className={`cc-tile ${className || ''} empty`} aria-hidden="true" />;
+  return (
+    <Link to={`/product/${p.id}`} className={`cc-tile ${className || ''}`}>
+      <ProductImage p={p} size={96} />
+      {label && <small className="cc-tile-label">{label}</small>}
+      {children}
+    </Link>
+  );
+}
+
+function Home(props) {
+  const { shop, products, categories, brands = [], openQuote } = props;
+  const [shown, setShown] = useState(10);
+  const [hh, mm, ss] = useUntilMidnight();
   if (products.length === 0) {
     return (
       <div className="st-wrap">
@@ -865,88 +931,120 @@ function Home({ shop, products, categories, brands = [], money, addToCart, openQ
   const featured = [...(ready.length ? ready : products)].sort(
     (a, b) => b.featured - a.featured || b.sold - a.sold || b.price - a.price,
   );
-  const hero = featured[0];
-  const picks = featured.slice(0, 4);
-  const pickIds = new Set(picks.map((p) => p.id));
-  const more = products.filter((p) => !pickIds.has(p.id));
-  const company = shop.name || 'Max Computer Ltd';
+  const withImg = featured.filter((p) => p.image);
+  const pics = [...withImg, ...featured.filter((p) => !p.image)];
+  const [big, dark, side] = pics;
+  const flash = products
+    .filter((p) => discountOf(p) > 0)
+    .sort((a, b) => discountOf(b) - discountOf(a))
+    .slice(0, 8);
+  const laptops = categories.find((c) => /laptop|notebook|computer/i.test(c.name));
 
   return (
     <>
-      <section className="mx-hero">
-        <div className="st-wrap mx-hero-in">
-          <div className="mx-hero-text">
-            <span className="mx-tag">New arrivals</span>
-            <h1>Computers, phones and accessories you can trust</h1>
-            <p>Genuine products, 1-day delivery and a 1-year warranty from {company}.</p>
-            <div className="mx-hero-cta">
-              <Link to="/products" className="st-btn primary lg">
-                Shop now
-              </Link>
-              <button className="st-btn ghost lg" onClick={() => openQuote()}>
-                Request a proforma
-              </button>
-            </div>
+      <section className="st-wrap cc-hero">
+        <div className="cc-hero-main">
+          <span className="cc-eyebrow">New this week</span>
+          <h1>
+            The latest {laptops ? laptops.name.toLowerCase() : 'electronics'}, delivered today in
+            Kigali.
+          </h1>
+          <p>
+            {brands.length
+              ? `Genuine ${brands
+                  .slice(0, 5)
+                  .map((b) => b.name)
+                  .join(', ')
+                  .replace(/, ([^,]*)$/, ' and $1')} with official warranty.`
+              : 'Genuine electronics with official warranty.'}{' '}
+            Pay with MoMo, Airtel Money or card.
+          </p>
+          <div className="cc-hero-cta">
+            <Link
+              to={laptops ? catalogUrl({ cat: laptops.name }) : '/products'}
+              className="cc-btn dark"
+            >
+              Shop {laptops ? laptops.name.toLowerCase() : 'now'}
+            </Link>
+            <Link to={catalogUrl({ sort: 'offers' })} className="cc-btn white">
+              See flash deals
+            </Link>
           </div>
-          {hero && (
-            <div className="mx-hero-card">
-              <Link to={`/product/${hero.id}`} className="mx-hero-img" tabIndex={-1} aria-hidden="true">
-                <ProductImage p={hero} size={110} />
-              </Link>
-              <Link to={`/product/${hero.id}`} className="mx-hero-name">
-                {hero.name}
-              </Link>
-              <StockLine p={hero} />
-              <div className="mx-hero-buy">
-                <b>{money(hero.price)}</b>
-                <button className="st-btn primary" onClick={() => addToCart(hero)}>
-                  Add to cart
-                </button>
-              </div>
-            </div>
-          )}
+          <span className="cc-ring" aria-hidden="true" />
         </div>
+        <HeroTile p={big} className="big" />
+        <HeroTile p={dark} className="dark" label={dark?.category}>
+          {dark && (
+            <b className="cc-tile-cap">
+              {dark.name.split(',')[0]} from {shortMoney(dark.price, shop.currency)}
+            </b>
+          )}
+        </HeroTile>
+        <HeroTile p={side} className="side" />
       </section>
 
-      <section className="st-wrap mx-trust" aria-label="Why shop with us">
+      <section className="st-wrap cc-perks" aria-label="Why shop with us">
         <div>
           <Truck />
           <span>
-            <b>1-day delivery</b>
-            <small>Fast, reliable delivery</small>
+            <b>Same-day Kigali</b>
+            <small>Order before 2 PM</small>
           </span>
         </div>
         <div>
           <ShieldCheck />
           <span>
-            <b>1-year warranty</b>
-            <small>Peace of mind</small>
+            <b>Official warranty</b>
+            <small>Genuine products only</small>
           </span>
         </div>
         <div>
           <CreditCard />
           <span>
-            <b>Easy payment</b>
-            <small>Mobile Money, bank, cash</small>
+            <b>Pay your way</b>
+            <small>MoMo, Airtel Money, card or cash</small>
           </span>
         </div>
         <div>
-          <Headphones />
+          <Store />
           <span>
-            <b>Friendly support</b>
-            <small>Call or WhatsApp us</small>
+            <b>Store pickup</b>
+            <small>Free, ready in about an hour</small>
           </span>
         </div>
       </section>
 
+      {flash.length > 0 && (
+        <section className="st-wrap cc-section">
+          <div className="cc-flash">
+            <div className="cc-flash-head">
+              <h2>
+                Flash Sale<span>.</span>
+              </h2>
+              <span className="cc-countdown" aria-label={`Ends in ${hh} hours ${mm} minutes`}>
+                Ends in <i>{hh}</i>:<i>{mm}</i>:<i>{ss}</i>
+              </span>
+              <Link to={catalogUrl({ sort: 'offers' })} className="cc-flash-all">
+                View all deals →
+              </Link>
+            </div>
+            <div className="cc-grid cc-flash-grid">
+              {flash.map((p) => (
+                <ProductCard key={p.id} p={p} {...props} />
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
+
       {categories.length > 0 && (
-        <section className="st-wrap st-section">
-          <SectionHead title="Shop by category" link={{ to: '/products', label: 'View all' }} />
-          <div className="mx-cats">
-            {categories.slice(0, 10).map((c) => (
-              <Link key={c.name} to={catalogUrl({ cat: c.name })} className="mx-cat">
-                <span className="mx-cat-img">
-                  {c.image ? <img src={c.image} alt="" loading="lazy" /> : <CatIcon c={c} />}
+        <section className="st-wrap cc-section">
+          <SectionHead title="Shop by category" />
+          <div className="cc-cats">
+            {categories.slice(0, 16).map((c) => (
+              <Link key={c.name} to={catalogUrl({ cat: c.name })} className="cc-cat">
+                <span className="cc-cat-img">
+                  <CatIcon c={c} />
                 </span>
                 <b>{c.name}</b>
               </Link>
@@ -955,73 +1053,38 @@ function Home({ shop, products, categories, brands = [], money, addToCart, openQ
         </section>
       )}
 
-      <section className="st-wrap st-section">
-        <SectionHead
-          title="Featured products"
-          link={{ to: catalogUrl({ sort: 'offers' }), label: 'View all' }}
-        />
-        <div className="st-grid four">
-          {picks.map((p) => (
-            <ProductCard key={p.id} p={p} money={money} onAdd={addToCart} />
-          ))}
-        </div>
-      </section>
-
       {brands.length > 0 && (
-        <section className="st-wrap st-section">
-          <SectionHead
-            title="Shop by brand"
-            sub="Genuine products from the brands you trust"
-            link={{ to: '/products', label: 'All products' }}
-          />
-          <div className="st-brands">
-            {brands.slice(0, 12).map((b) => (
+        <section className="st-wrap cc-section">
+          <SectionHead title="Top brands" />
+          <div className="cc-brands">
+            {brands.slice(0, 14).map((b) => (
               <Link
                 key={b.name}
                 to={catalogUrl({ brand: b.name })}
-                className="st-brand"
+                className="cc-brand"
                 title={`${b.name} products`}
               >
-                <span className="st-brand-logo">
-                  {b.logo ? <img src={b.logo} alt={b.name} loading="lazy" /> : <b>{b.name}</b>}
-                </span>
-                <small>
-                  {b.count} item{b.count === 1 ? '' : 's'}
-                </small>
+                {b.logo ? <img src={b.logo} alt={b.name} loading="lazy" /> : <b>{b.name}</b>}
               </Link>
             ))}
           </div>
         </section>
       )}
 
-      {more.length > 0 && (
-        <section className="st-wrap st-section">
-          <SectionHead title="More products" link={{ to: '/products', label: 'View all' }} />
-          <div className="st-grid four">
-            {more.slice(0, shown).map((p) => (
-              <ProductCard key={p.id} p={p} money={money} onAdd={addToCart} />
-            ))}
-          </div>
-          {shown < more.length && (
-            <div className="st-loadmore">
-              <button className="st-btn outline lg" onClick={() => setShown((n) => n + 12)}>
-                Show more products
-              </button>
-            </div>
-          )}
-        </section>
-      )}
-
-      <section className="st-wrap st-section">
-        <div className="mx-proforma">
-          <div>
-            <h2>Buying for your office or business?</h2>
-            <p>Get a proforma invoice for any order, ready the same day.</p>
-          </div>
-          <button className="st-btn dark lg" onClick={() => openQuote()}>
-            Request a proforma
-          </button>
+      <section className="st-wrap cc-section">
+        <SectionHead title="Recommended for you" link={{ to: '/products', label: 'See all' }} />
+        <div className="cc-grid five">
+          {featured.concat(products.filter((p) => p.status === 'out')).slice(0, shown).map((p) => (
+            <ProductCard key={p.id} p={p} {...props} />
+          ))}
         </div>
+        {shown < products.length && (
+          <div className="st-loadmore">
+            <button className="cc-btn outline" onClick={() => setShown((n) => n + 10)}>
+              Show more products
+            </button>
+          </div>
+        )}
       </section>
     </>
   );
@@ -1029,15 +1092,14 @@ function Home({ shop, products, categories, brands = [], money, addToCart, openQ
 
 function SectionHead({ title, sub, link }) {
   return (
-    <div className="st-sec-head">
+    <div className="cc-sec-head">
       <div>
         <h2>{title}</h2>
         {sub && <p>{sub}</p>}
       </div>
       {link && (
-        <Link to={link.to} className="st-more">
+        <Link to={link.to} className="cc-more">
           {link.label}
-          <ArrowRight />
         </Link>
       )}
     </div>
@@ -1067,42 +1129,71 @@ function StockLine({ p }) {
   return <span className="st-stock ok">In stock</span>;
 }
 
-/** Small yellow tags: Best seller, New, Refurbished / Used. */
-function Tags({ p }) {
-  const tags = [
-    p.best && 'Best seller',
-    p.is_new && 'New',
-    p.condition !== 'new' && CONDITION[p.condition],
-  ].filter(Boolean);
-  if (!tags.length) return null;
+/** Red price, then "≈ $640 · RWF 1,050,000" (approximate dollars, crossed-out earlier price). */
+function Price({ p, money, showUsd, qty = 1, big }) {
+  const was = discountOf(p) > 0 ? p.compare_price * qty : 0;
   return (
-    <span className="mx-tags">
-      {tags.map((t) => (
-        <span key={t} className="mx-tag">
-          {t}
-        </span>
-      ))}
+    <span className={`cc-price ${big ? 'big' : ''}`}>
+      <b>{money(p.price * qty)}</b>
+      {(showUsd || was > 0) && (
+        <small>
+          {showUsd && `≈ ${usd(p.price * qty)}`}
+          {showUsd && was > 0 && ' · '}
+          {was > 0 && (
+            <s>
+              <span className="st-sr">was </span>
+              {money(was)}
+            </s>
+          )}
+        </small>
+      )}
     </span>
   );
 }
 
-function ProductCard({ p, money, onAdd, list }) {
-  const href = `/product/${p.id}`;
+function WishButton({ p, wish = [], toggleWish }) {
+  if (!toggleWish) return null;
+  const on = wish.includes(p.id);
   return (
-    <article className={`st-card mx-card ${list ? 'list' : ''}`}>
-      <Link to={href} className="st-card-img" tabIndex={-1} aria-hidden="true">
-        <ProductImage p={p} />
-      </Link>
-      <div className="st-card-body">
-        <Tags p={p} />
-        <Link to={href} className="st-card-name">
-          {p.name}
+    <button
+      className={`cc-heart ${on ? 'on' : ''}`}
+      onClick={() => toggleWish(p.id)}
+      aria-pressed={on}
+      aria-label={on ? `Remove ${p.name} from wishlist` : `Save ${p.name} to wishlist`}
+    >
+      <Heart />
+    </button>
+  );
+}
+
+function ProductCard({ p, money, addToCart, onAdd, wish, toggleWish, showUsd }) {
+  const href = `/product/${p.id}`;
+  const off = discountOf(p);
+  const add = onAdd || addToCart;
+  return (
+    <article className={`cc-card ${p.status === 'out' ? 'is-out' : ''}`}>
+      <div className="cc-card-img">
+        <Link to={href} tabIndex={-1} aria-hidden="true">
+          <ProductImage p={p} />
         </Link>
-        <StockLine p={p} />
-        <b className="st-price">{money(p.price)}</b>
-        <button className="st-btn primary wide mx-add" onClick={() => onAdd(p)}>
-          Add to cart
-          <span className="st-sr"> — {p.name}</span>
+        {off > 0 ? (
+          <span className="cc-off">-{off}%</span>
+        ) : p.condition !== 'new' ? (
+          <span className="cc-off soft">{CONDITION[p.condition]}</span>
+        ) : p.is_new ? (
+          <span className="cc-off dark">New</span>
+        ) : null}
+        <WishButton p={p} wish={wish} toggleWish={toggleWish} />
+      </div>
+      {p.brand && <span className="cc-brandname">{p.brand}</span>}
+      <Link to={href} className="cc-card-name">
+        {p.name}
+      </Link>
+      {p.status !== 'ok' && <StockLine p={p} />}
+      <div className="cc-card-foot">
+        <Price p={p} money={money} showUsd={showUsd} />
+        <button className="cc-add" onClick={() => add(p)} aria-label={`Add ${p.name} to cart`}>
+          <Plus />
         </button>
       </div>
     </article>
@@ -1111,37 +1202,20 @@ function ProductCard({ p, money, onAdd, list }) {
 
 /* -------------------------------- catalog -------------------------------- */
 
+const shopCur = (props) => ` (${props.shop?.currency || 'RWF'})`;
+
 const SORTS = [
+  ['top', 'Most popular'],
   ['new', 'Newest'],
-  ['top', 'Best selling'],
   ['low', 'Price: low to high'],
   ['high', 'Price: high to low'],
   ['name', 'Name A–Z'],
-  ['offers', 'Offers'],
+  ['offers', 'Flash sale'],
 ];
 
-function Catalog({
-  products,
-  categories,
-  brands: brandInfo = [],
-  money,
-  addToCart,
-  openQuote,
-  qs,
-}) {
+function Catalog(props) {
+  const { products, categories, brands: brandInfo = [], openQuote, qs } = props;
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [view, setView] = useState(() => {
-    try {
-      return localStorage.getItem('st-view') || 'grid';
-    } catch {
-      return 'grid';
-    }
-  });
-  useEffect(() => {
-    try {
-      localStorage.setItem('st-view', view);
-    } catch {}
-  }, [view]);
 
   const f = {
     q: qs.get('q') || '',
@@ -1171,6 +1245,7 @@ function Catalog({
 
   const base = products.filter((p) => !f.cat || p.category === f.cat);
   const brands = [...new Set(base.map((p) => p.brand).filter(Boolean))].sort();
+  const brandCount = (b) => base.filter((p) => p.brand === b).length;
   const logoOf = (b) => brandInfo.find((x) => x.name === b)?.logo;
   const conds = [...new Set(products.map((p) => p.condition))];
   const ql = f.q.toLowerCase();
@@ -1200,14 +1275,17 @@ function Catalog({
   if (f.sort === 'high') shown = [...shown].sort((a, b) => b.price - a.price);
   if (f.sort === 'name') shown = [...shown].sort((a, b) => a.name.localeCompare(b.name));
   if (f.sort === 'top') shown = [...shown].sort((a, b) => b.sold - a.sold);
+  // Flash sale: discounted products only, biggest discount first
   if (f.sort === 'offers')
-    shown = [...shown].sort((a, b) => b.featured - a.featured || b.sold - a.sold);
+    shown = shown
+      .filter((p) => discountOf(p) > 0)
+      .sort((a, b) => discountOf(b) - discountOf(a) || b.featured - a.featured);
   const active =
     [f.cat, f.q, f.cond, f.stock, f.min, f.max].filter(Boolean).length + f.brand.length;
   const clear = () => replaceUrl('/products');
   const title = f.q
     ? `Results for “${f.q}”`
-    : f.cat || (f.stock ? 'Ready to ship' : f.sort === 'top' ? 'Top ranking' : f.sort === 'offers' ? 'Offers' : 'All products');
+    : f.cat || (f.stock ? 'Ready to ship' : f.sort === 'top' ? 'Top ranking' : f.sort === 'offers' ? 'Flash sale' : 'All products');
 
   const filters = (
     <div className="st-filters-in">
@@ -1251,12 +1329,13 @@ function Catalog({
               />
               {logoOf(b) && <img className="st-opt-logo" src={logoOf(b)} alt="" />}
               {b}
+              <small>{brandCount(b)}</small>
             </label>
           ))}
         </fieldset>
       )}
       <fieldset>
-        <legend>Price</legend>
+        <legend>Price{shopCur(props)}</legend>
         <div className="st-price-range">
           <label>
             <span className="st-sr">Minimum price</span>
@@ -1335,98 +1414,84 @@ function Catalog({
     <div className="st-wrap st-catalog">
       <nav className="st-crumbs" aria-label="Breadcrumb">
         <Link to="/">Home</Link>
-        <ChevronRight aria-hidden="true" />
+        <span aria-hidden="true">/</span>
         {f.cat ? (
           <>
             <Link to="/products">Products</Link>
-            <ChevronRight aria-hidden="true" />
+            <span aria-hidden="true">/</span>
             <span>{f.cat}</span>
           </>
         ) : (
           <span>Products</span>
         )}
       </nav>
-      <div className="st-cat-head">
-        <h1>{title}</h1>
-        <p>
-          {shown.length} product{shown.length === 1 ? '' : 's'}
-        </p>
+      <div className="st-cat-head cc-cat-head">
+        <div>
+          <h1>{title}</h1>
+          <p>
+            {shown.length} product{shown.length === 1 ? '' : 's'}
+          </p>
+        </div>
+        <label className="cc-sort">
+          <span>Sort by</span>
+          <select value={f.sort} onChange={(e) => update({ sort: e.target.value })}>
+            {SORTS.map(([v, l]) => (
+              <option key={v} value={v}>
+                {l}
+              </option>
+            ))}
+          </select>
+        </label>
       </div>
+      {active > 0 && (
+        <div className="cc-chips">
+          {f.cat && (
+            <button onClick={() => update({ cat: '', brand: [] })}>
+              {f.cat} <X />
+            </button>
+          )}
+          {f.q && (
+            <button onClick={() => update({ q: '' })}>
+              “{f.q}” <X />
+            </button>
+          )}
+          {f.brand.map((b) => (
+            <button key={b} onClick={() => update({ brand: f.brand.filter((x) => x !== b) })}>
+              {b} <X />
+            </button>
+          ))}
+          {f.cond && (
+            <button onClick={() => update({ cond: '' })}>
+              {CONDITION[f.cond]} <X />
+            </button>
+          )}
+          {f.stock && (
+            <button onClick={() => update({ stock: false })}>
+              Ready to ship <X />
+            </button>
+          )}
+          {(f.min || f.max) && (
+            <button onClick={() => update({ min: '', max: '' })}>
+              {f.min || 0} – {f.max || 'any'} <X />
+            </button>
+          )}
+          <button className="clear" onClick={clear}>
+            Clear all
+          </button>
+        </div>
+      )}
 
-      <div className="st-catalog-body">
-        <aside className="st-filters" aria-label="Filters">
+      <div className="st-catalog-body cc-catalog-body">
+        <aside className="st-filters cc-filters" aria-label="Filters">
           {filters}
         </aside>
 
         <div className="st-results">
-          <div className="st-toolbar">
+          <div className="st-toolbar cc-toolbar">
             <button className="st-btn outline st-filter-btn" onClick={() => setFiltersOpen(true)}>
               <SlidersHorizontal />
               Filters{active > 0 && <i>{active}</i>}
             </button>
-            {active > 0 && (
-              <div className="st-active">
-                {f.q && (
-                  <button onClick={() => update({ q: '' })}>
-                    “{f.q}”<X />
-                  </button>
-                )}
-                {f.brand.map((b) => (
-                  <button key={b} onClick={() => update({ brand: f.brand.filter((x) => x !== b) })}>
-                    {b}
-                    <X />
-                  </button>
-                ))}
-                {f.cond && (
-                  <button onClick={() => update({ cond: '' })}>
-                    {CONDITION[f.cond]}
-                    <X />
-                  </button>
-                )}
-                {f.stock && (
-                  <button onClick={() => update({ stock: false })}>
-                    Ready to ship
-                    <X />
-                  </button>
-                )}
-                {(f.min || f.max) && (
-                  <button onClick={() => update({ min: '', max: '' })}>
-                    {f.min || 0} – {f.max || 'any'}
-                    <X />
-                  </button>
-                )}
-              </div>
-            )}
-            <span className="st-toolbar-end">
-              <label className="st-sort">
-                <span>Sort by</span>
-                <select value={f.sort} onChange={(e) => update({ sort: e.target.value })}>
-                  {SORTS.map(([v, l]) => (
-                    <option key={v} value={v}>
-                      {l}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <span className="st-view" role="group" aria-label="Layout">
-                <button
-                  aria-pressed={view === 'grid'}
-                  className={view === 'grid' ? 'on' : ''}
-                  onClick={() => setView('grid')}
-                  aria-label="Grid view"
-                >
-                  <LayoutGrid />
-                </button>
-                <button
-                  aria-pressed={view === 'list'}
-                  className={view === 'list' ? 'on' : ''}
-                  onClick={() => setView('list')}
-                  aria-label="List view"
-                >
-                  <List />
-                </button>
-              </span>
-            </span>
           </div>
 
           {shown.length === 0 ? (
@@ -1446,15 +1511,9 @@ function Catalog({
               </div>
             </div>
           ) : (
-            <div className={view === 'list' ? 'st-listing' : 'st-grid four'}>
+            <div className="cc-grid four">
               {shown.map((p) => (
-                <ProductCard
-                  key={p.id}
-                  p={p}
-                  money={money}
-                  onAdd={addToCart}
-                  list={view === 'list'}
-                />
+                <ProductCard key={p.id} p={p} {...props} />
               ))}
             </div>
           )}
@@ -1492,13 +1551,31 @@ function Catalog({
 
 /* ------------------------------ product page ------------------------------ */
 
-function ProductPage({ id, shop, products, money, addToCart, openQuote }) {
+/** "Order within 2 h 14 min" until today's 2 PM same-day cut-off, or null after it. */
+function sameDayLeft() {
+  const now = new Date();
+  const cut = new Date(now);
+  cut.setHours(14, 0, 0, 0);
+  const m = Math.floor((cut - now) / 60000);
+  if (m <= 0) return null;
+  return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`;
+}
+
+const warrantyText = (p) =>
+  p.warranty_months > 0
+    ? p.warranty_months % 12 === 0
+      ? `${p.warranty_months / 12 === 1 ? '12 months' : `${p.warranty_months / 12} years`} official`
+      : `${p.warranty_months} months official`
+    : '12 months official';
+
+function ProductPage(props) {
+  const { id, shop, products, money, addToCart, openQuote, showUsd } = props;
   const p = products.find((x) => x.id === id);
   const [qty, setQty] = useState(1);
-  const [tab, setTab] = useState('desc');
+  const [tab, setTab] = useState('specs');
   useEffect(() => {
     setQty(1);
-    setTab('desc');
+    setTab('specs');
   }, [id]);
 
   if (!p) {
@@ -1519,56 +1596,69 @@ function ProductPage({ id, shop, products, money, addToCart, openQuote }) {
     ...DEVICE_SPECS.filter(([k]) => p[k]).map(([k, label]) => [label, p[k]]),
     ...specRows(p),
   ];
+  const named = rows.filter(([k]) => k);
+  const bullets = rows.filter(([k]) => !k);
+  if (p.brand) named.push(['Brand', p.brand]);
+  if (p.model) named.push(['Model', p.model]);
+  named.push(['Condition', CONDITION[p.condition]]);
+  named.push(['Warranty', warrantyText(p)]);
   const related = products.filter((x) => x.id !== p.id && x.category === p.category).slice(0, 5);
-  const buy = waLink(
+  const ask = waLink(
     shop,
-    `Hello ${shop.name || ''}, I would like to buy:\n• ${qty} × ${p.name} — ${money(p.price * qty)}\nIs it available?`,
+    `Hello COCOCE, I would like to buy:\n• ${qty} × ${p.name} — ${money(p.price * qty)}\nIs it available?`,
   );
-  const hasDesc = Boolean(p.description);
-  const curTab = hasDesc ? tab : 'specs';
+  const off = discountOf(p);
+  const left = sameDayLeft();
+  const tabs = [
+    ['specs', 'Specifications'],
+    p.description && ['desc', 'Description'],
+    ['warranty', 'Warranty'],
+  ].filter(Boolean);
 
   return (
-    <div className="st-wrap st-pdp">
+    <div className="st-wrap cc-pdp">
       <nav className="st-crumbs" aria-label="Breadcrumb">
         <Link to="/">Home</Link>
-        <ChevronRight aria-hidden="true" />
+        <span aria-hidden="true">/</span>
         <Link to={catalogUrl({ cat: p.category })}>{p.category}</Link>
-        <ChevronRight aria-hidden="true" />
-        <span>{p.name}</span>
+        {p.brand && (
+          <>
+            <span aria-hidden="true">/</span>
+            <Link to={catalogUrl({ cat: p.category, brand: p.brand })}>{p.brand}</Link>
+          </>
+        )}
       </nav>
 
-      <div className="st-pdp-top">
-        <div className="st-gallery mx-gallery">
+      <div className="cc-pdp-top">
+        <div className="cc-gallery">
           <ProductImage p={p} size={180} />
+          <WishButton p={p} wish={props.wish} toggleWish={props.toggleWish} />
         </div>
 
-        <div className="st-buybox mx-buybox">
-          <Tags p={p} />
-          <h1>{p.name}</h1>
-          <p className="st-model">
-            {[
-              p.brand,
-              p.model && `Model ${p.model}`,
-              p.sku && `SKU ${p.sku}`,
-              p.sold > 0 && `${p.sold} sold recently`,
-            ]
-              .filter(Boolean)
-              .join(' · ')}
+        <div className="cc-buybox">
+          <p className="cc-pdp-meta">
+            {off > 0 && <span className="cc-off">-{off}% Flash</span>}
+            {p.condition !== 'new' && <span className="cc-off soft">{CONDITION[p.condition]}</span>}
+            {p.is_new && <span className="cc-off dark">New</span>}
+            <span>{[p.brand, p.sku && `SKU ${p.sku}`].filter(Boolean).join(' · ')}</span>
           </p>
-          <div className="mx-buy-price">
-            <b>{money(p.price)}</b>
+          <h1>{p.name}</h1>
+          <p className="cc-pdp-sub">
             <StockLine p={p} />
-          </div>
+            {p.sold > 0 && <span>{p.sold} sold recently</span>}
+          </p>
+          <Price p={p} money={money} showUsd={showUsd} big />
+
           {specChips(p).length > 0 && (
-            <ul className="mx-features">
+            <ul className="cc-chiplist">
               {specChips(p).map((c) => (
                 <li key={c}>{c}</li>
               ))}
             </ul>
           )}
 
-          <div className="mx-buy-row">
-            <div className="st-qty mx-qty" aria-label="Quantity">
+          <div className="cc-buyrow">
+            <div className="cc-qty" aria-label="Quantity">
               <button
                 onClick={() => setQty((n) => Math.max(1, n - 1))}
                 aria-label="Decrease quantity"
@@ -1596,152 +1686,114 @@ function ProductPage({ id, shop, products, money, addToCart, openQuote }) {
                 <Plus />
               </button>
             </div>
-            <button className="st-btn primary lg grow" onClick={() => addToCart(p, qty)}>
+            <button className="cc-btn red grow" onClick={() => addToCart(p, qty)}>
               Add to cart
             </button>
+            <button
+              className="cc-btn dark grow"
+              onClick={() => {
+                addToCart(p, qty);
+                navigate('/cart');
+              }}
+            >
+              Buy now
+            </button>
           </div>
-          <button
-            className="st-btn dark lg wide"
-            onClick={() => {
-              addToCart(p, qty);
-              navigate('/checkout');
-            }}
-          >
-            Buy now
-          </button>
-          <button
-            className="st-btn outline lg wide mx-outline"
-            onClick={() => openQuote({ product: p, qty })}
-          >
-            Request a proforma
-          </button>
 
-          <div className="mx-assure">
-            <p>
-              <b>1-day delivery</b> to your door
-            </p>
-            <p>
-              <b>
-                {p.warranty_months > 0
-                  ? p.warranty_months % 12 === 0
-                    ? `${p.warranty_months / 12}-year warranty`
-                    : `${p.warranty_months}-month warranty`
-                  : '1-year warranty'}
-              </b>{' '}
-              (does not cover damage)
-            </p>
-            <p>
-              <b>Pay by</b> Mobile Money, bank transfer or cash
-            </p>
+          <dl className="cc-ship">
+            <div>
+              <dt>Same-day Kigali</dt>
+              <dd>{left ? `Order within ${left}` : 'Order before 2 PM for same-day'}</dd>
+            </div>
+            <div>
+              <dt>Store pickup</dt>
+              <dd>Free{shop.address ? ` · ${shop.address}` : ''}</dd>
+            </div>
+            <div>
+              <dt>Nationwide shipping</dt>
+              <dd>2–4 days · cost confirmed by phone</dd>
+            </div>
+          </dl>
+
+          <p className="cc-pdp-help">
+            <button className="cc-link" onClick={() => openQuote({ product: p, qty })}>
+              <FileText /> Request a proforma
+            </button>
+            <a className="cc-link" href={ask} target="_blank" rel="noreferrer">
+              <MessageCircle /> Ask us on WhatsApp
+            </a>
             {shop.tradeins && (
-              <p>
-                <b>Trade-in accepted:</b> bring your old device to lower the price
-              </p>
+              <span className="cc-link">
+                <RotateCcw /> Trade-in accepted
+              </span>
             )}
-            {buy && (
-              <p>
-                <b>Questions?</b>{' '}
-                <a href={buy} target="_blank" rel="noreferrer">
-                  Ask us on WhatsApp
-                </a>
-              </p>
-            )}
-          </div>
+          </p>
         </div>
       </div>
 
-      {(hasDesc || rows.length > 0) && (
-        <section className="st-details">
-          <div className="st-tabs" role="tablist">
-            {hasDesc && (
-              <button
-                role="tab"
-                aria-selected={curTab === 'desc'}
-                className={curTab === 'desc' ? 'on' : ''}
-                onClick={() => setTab('desc')}
-              >
-                Description
-              </button>
-            )}
-            {rows.length > 0 && (
-              <button
-                role="tab"
-                aria-selected={curTab === 'specs'}
-                className={curTab === 'specs' ? 'on' : ''}
-                onClick={() => setTab('specs')}
-              >
-                Specifications
-              </button>
-            )}
-          </div>
-          <div className="st-tab-body" role="tabpanel">
-            {curTab === 'desc' && <p className="st-desc">{p.description}</p>}
-            {curTab === 'specs' && (
-              <>
-                {rows.some(([k]) => !k) && (
-                  <ul className="st-speclist">
-                    {rows
-                      .filter(([k]) => !k)
-                      .map(([, v], i) => (
-                        <li key={i}>
-                          <Check />
-                          {v}
-                        </li>
-                      ))}
-                  </ul>
-                )}
-                <dl className="st-specs">
-                  {rows
-                    .filter(([k]) => k)
-                    .map(([k, v], i) => (
-                      <div key={i}>
-                        <dt>{k}</dt>
-                        <dd>{v}</dd>
-                      </div>
-                    ))}
-                  {p.brand && (
-                    <div>
-                      <dt>Brand</dt>
-                      <dd>
-                        <Link to={catalogUrl({ brand: p.brand })}>{p.brand}</Link>
-                      </dd>
-                    </div>
-                  )}
-                  {p.model && (
-                    <div>
-                      <dt>Model</dt>
-                      <dd>{p.model}</dd>
-                    </div>
-                  )}
-                  <div>
-                    <dt>Condition</dt>
-                    <dd>{CONDITION[p.condition]}</dd>
+      <section className="cc-details">
+        <div className="cc-tabs" role="tablist">
+          {tabs.map(([k, label]) => (
+            <button
+              key={k}
+              role="tab"
+              aria-selected={tab === k}
+              className={tab === k ? 'on' : ''}
+              onClick={() => setTab(k)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <div className="cc-tab-body" role="tabpanel">
+          {tab === 'desc' && <p className="st-desc">{p.description}</p>}
+          {tab === 'specs' && (
+            <>
+              {bullets.length > 0 && (
+                <ul className="st-speclist">
+                  {bullets.map(([, v], i) => (
+                    <li key={i}>
+                      <Check />
+                      {v}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <dl className="cc-specs">
+                {named.map(([k, v], i) => (
+                  <div key={i}>
+                    <dt>{k}</dt>
+                    <dd>{v}</dd>
                   </div>
-                  {p.warranty_months > 0 && (
-                    <div>
-                      <dt>Warranty</dt>
-                      <dd>{p.warranty_months} months</dd>
-                    </div>
-                  )}
-                </dl>
-              </>
-            )}
-          </div>
-        </section>
-      )}
+                ))}
+              </dl>
+            </>
+          )}
+          {tab === 'warranty' && (
+            <div className="st-desc">
+              <p>
+                <b>{warrantyText(p)} warranty.</b> Every product we sell is genuine. The warranty
+                covers manufacturing faults; it does not cover accidental damage.
+              </p>
+              <p>
+                <Link to="/returns" className="cc-link">
+                  Read our returns and warranty policy
+                </Link>
+              </p>
+            </div>
+          )}
+        </div>
+      </section>
 
       {related.length > 0 && (
-        <section className="st-section">
+        <section className="cc-section">
           <SectionHead
             title="Similar products"
-            link={{
-              to: catalogUrl({ cat: p.category }),
-              label: `More ${p.category.toLowerCase()}`,
-            }}
+            link={{ to: catalogUrl({ cat: p.category }), label: `More ${p.category.toLowerCase()}` }}
           />
-          <div className="st-grid four">
-            {related.slice(0, 4).map((x) => (
-              <ProductCard key={x.id} p={x} money={money} onAdd={addToCart} />
+          <div className="cc-grid five">
+            {related.map((x) => (
+              <ProductCard key={x.id} p={x} {...props} />
             ))}
           </div>
         </section>
@@ -1766,7 +1818,7 @@ function QuoteForm({ shop, categories, initial = {}, compact, onSent }) {
   const set = (k) => (e) => setF((s) => ({ ...s, [k]: e.target.value }));
   const digits = SHOP_WHATSAPP;
   const message = [
-    `Hello ${shop.name || 'Max Computer'}, I would like a proforma invoice:`,
+    `Hello ${shop.name || 'COCOCE'}, I would like a proforma invoice:`,
     `• Product: ${f.product.trim() || '(see details)'}`,
     f.category && `• Category: ${f.category}`,
     `• Quantity: ${f.qty}`,
@@ -1947,150 +1999,180 @@ function PayBadges({ payments, size }) {
 
 /* --------------------------------- cart --------------------------------- */
 
-function CartDrawer({ lines, money, setQty, payments, note, onClear, onClose }) {
-  const closeRef = useRef();
-  useEffect(() => {
-    closeRef.current?.focus();
-    const k = (e) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', k);
-    document.body.style.overflow = 'hidden';
-    return () => {
-      window.removeEventListener('keydown', k);
-      document.body.style.overflow = '';
-    };
-  }, [onClose]);
-  const total = lines.reduce((t, l) => t + l.qty * l.p.price, 0);
+const PAY_TAG = { mtn: 'MoMo', airtel: 'Airtel', card: 'CARD' };
 
+function QtyPill({ value, onChange, label }) {
+  const max = Number.MAX_SAFE_INTEGER;
   return (
-    <div className="st-overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <aside className="st-sheet" role="dialog" aria-modal="true" aria-label="Your cart">
-        <div className="st-sheet-head">
-          <h2>
-            Your cart <span>{lines.reduce((t, l) => t + l.qty, 0)}</span>
-          </h2>
-          <button ref={closeRef} className="st-icon" onClick={onClose} aria-label="Close cart">
-            <X />
-          </button>
-        </div>
-        {lines.length === 0 ? (
-          <div className="st-sheet-body st-cart-empty">
-            <ShoppingCart />
-            <b>Your cart is empty</b>
-            <p>Browse the store and add the products you like.</p>
-            <Link to="/products" className="st-btn primary" onNavigate={onClose}>
-              Start shopping
-            </Link>
-          </div>
-        ) : (
-          <>
-            <div className="st-sheet-body">
-              {note && (
-                <div className="st-notice" role="status">
-                  <span>{note}</span>
-                </div>
-              )}
-              <CartLines lines={lines} money={money} setQty={setQty} onNavigate={onClose} />
-            </div>
-            <div className="st-sheet-foot">
-              <div className="st-total">
-                <span>Subtotal</span>
-                <b>{money(total)}</b>
-              </div>
-              <Link to="/checkout" className="st-btn primary lg wide" onNavigate={onClose}>
-                Proceed to checkout
-                <ArrowRight />
-              </Link>
-              {payments.length > 0 && (
-                <div className="st-sheet-pay">
-                  <small>Pay with</small>
-                  <PayBadges payments={payments} />
-                </div>
-              )}
-              <button className="st-textbtn" onClick={onClear}>
-                Empty cart
-              </button>
-            </div>
-          </>
-        )}
-      </aside>
+    <div className="cc-qty sm" aria-label={`Quantity of ${label}`}>
+      <button onClick={() => onChange(value - 1)} aria-label={`Decrease ${label}`}>
+        <Minus />
+      </button>
+      <input
+        type="number"
+        min="1"
+        max={max}
+        step="1"
+        value={value}
+        aria-label={`Quantity of ${label}`}
+        onChange={(e) => {
+          const next = Number(e.target.value);
+          if (Number.isSafeInteger(next) && next > 0) onChange(next);
+        }}
+      />
+      <button
+        onClick={() => onChange(Math.min(max, value + 1))}
+        aria-label={`Increase ${label}`}
+        disabled={value >= max}
+      >
+        <Plus />
+      </button>
     </div>
   );
 }
 
-function CartLines({ lines, money, setQty, onNavigate, readOnly }) {
-  return (
-    <ul className="st-lines">
-      {lines.map((l) => (
-        <li key={l.id}>
-          <Link
-            to={`/product/${l.id}`}
-            className="st-line-img"
-            onNavigate={onNavigate}
-            tabIndex={-1}
-          >
-            <ProductImage p={l.p} size={28} />
+/** Totals for a cart: subtotal before discounts, flash savings and what is paid. */
+const cartTotals = (lines) => {
+  const total = lines.reduce((t, l) => t + l.qty * l.p.price, 0);
+  const before = lines.reduce(
+    (t, l) => t + l.qty * (discountOf(l.p) > 0 ? l.p.compare_price : l.p.price),
+    0,
+  );
+  return { total, before, saved: before - total };
+};
+
+function CartPage({ lines, money, setQty, note, showUsd }) {
+  const n = lines.reduce((t, l) => t + l.qty, 0);
+  const { total, before, saved } = cartTotals(lines);
+  if (lines.length === 0)
+    return (
+      <div className="st-wrap">
+        <div className="st-state cc-empty">
+          <ShoppingCart />
+          <h1>Your cart is empty</h1>
+          <p>Browse the store and add the products you like.</p>
+          <Link to="/products" className="cc-btn red">
+            Start shopping
           </Link>
-          <div className="st-line-info">
-            <Link to={`/product/${l.id}`} onNavigate={onNavigate}>
-              {l.p.name}
-            </Link>
-            <small>
-              {money(l.p.price)} each{readOnly ? ` · Qty ${l.qty}` : ''}
-            </small>
-            {!readOnly && (
-              <div className="st-qty sm">
-                <button onClick={() => setQty(l.id, l.qty - 1)} aria-label={`Decrease ${l.p.name}`}>
-                  <Minus />
-                </button>
-                <input
-                  type="number"
-                  min="1"
-                  max={Number.MAX_SAFE_INTEGER}
-                  step="1"
-                  value={l.qty}
-                  aria-label={`Quantity of ${l.p.name}`}
-                  onChange={(e) => {
-                    const next = Number(e.target.value);
-                    if (Number.isSafeInteger(next) && next > 0) setQty(l.id, next);
-                  }}
-                />
-                <button
-                  onClick={() => setQty(l.id, Math.min(Number.MAX_SAFE_INTEGER, l.qty + 1))}
-                  aria-label={`Increase ${l.p.name}`}
-                  disabled={l.qty >= Number.MAX_SAFE_INTEGER}
-                >
-                  <Plus />
+        </div>
+      </div>
+    );
+  return (
+    <div className="st-wrap cc-cartpage">
+      <h1 className="cc-h1">
+        Your cart <small>({n} item{n === 1 ? '' : 's'})</small>
+      </h1>
+      {note && <div className="cc-banner">{note}</div>}
+      {saved > 0 && (
+        <div className="cc-banner">You save {money(saved)} with today's flash prices</div>
+      )}
+      <div className="cc-cart-grid">
+        <ul className="cc-lines">
+          {lines.map((l) => (
+            <li key={l.id}>
+              <Link to={`/product/${l.id}`} className="cc-line-img" tabIndex={-1}>
+                <ProductImage p={l.p} size={32} />
+              </Link>
+              <div className="cc-line-info">
+                {l.p.brand && <span className="cc-brandname">{l.p.brand}</span>}
+                <Link to={`/product/${l.id}`}>{l.p.name}</Link>
+                <small>{[l.p.color, l.p.storage].filter(Boolean).join(' · ')}</small>
+              </div>
+              <QtyPill value={l.qty} label={l.p.name} onChange={(q) => setQty(l.id, q)} />
+              <div className="cc-line-end">
+                <Price p={l.p} money={money} showUsd={showUsd} qty={l.qty} />
+                <button className="cc-remove" onClick={() => setQty(l.id, 0)}>
+                  Remove<span className="st-sr"> {l.p.name}</span>
                 </button>
               </div>
-            )}
+            </li>
+          ))}
+        </ul>
+        <aside className="cc-summary">
+          <h2>Order summary</h2>
+          <div className="cc-sum">
+            <span>Subtotal</span>
+            <span>{money(before)}</span>
           </div>
-          <div className="st-line-end">
-            <b>{money(l.qty * l.p.price)}</b>
-            {!readOnly && (
-              <button
-                className="st-icon sm"
-                onClick={() => setQty(l.id, 0)}
-                aria-label={`Remove ${l.p.name}`}
-              >
-                <Trash2 />
-              </button>
-            )}
+          {saved > 0 && (
+            <div className="cc-sum red">
+              <span>Flash discount</span>
+              <span>− {money(saved)}</span>
+            </div>
+          )}
+          <div className="cc-sum">
+            <span>Delivery</span>
+            <span>Chosen at checkout</span>
           </div>
-        </li>
-      ))}
-    </ul>
+          <div className="cc-sum total">
+            <span>Total</span>
+            <span>
+              <b>{money(total)}</b>
+              {showUsd && <small>≈ {usd(total)}</small>}
+            </span>
+          </div>
+          <Link to="/checkout" className="cc-btn red wide">
+            Proceed to checkout
+          </Link>
+          <Link to="/products" className="cc-under">
+            Continue shopping
+          </Link>
+        </aside>
+      </div>
+    </div>
+  );
+}
+
+function WishlistPage(props) {
+  const { products, wish, addToCart, money } = props;
+  const items = wish.map((id) => products.find((p) => p.id === id)).filter(Boolean);
+  return (
+    <div className="st-wrap cc-section cc-wishpage">
+      <div className="cc-sec-head">
+        <div>
+          <h1 className="cc-h1">Wishlist</h1>
+          <p>
+            {items.length} saved item{items.length === 1 ? '' : 's'} · saved on this device
+          </p>
+        </div>
+        {items.length > 0 && (
+          <button
+            className="cc-btn dark sm"
+            onClick={() => items.forEach((p) => addToCart(p))}
+          >
+            Add all to cart
+          </button>
+        )}
+      </div>
+      {items.length === 0 ? (
+        <div className="st-state cc-empty">
+          <Heart />
+          <h2>No saved items yet</h2>
+          <p>Tap the heart on any product to save it here.</p>
+          <Link to="/products" className="cc-btn red">
+            Browse products
+          </Link>
+        </div>
+      ) : (
+        <div className="cc-grid five">
+          {items.map((p) => (
+            <ProductCard key={p.id} p={p} {...props} money={money} />
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 
 /* -------------------------------- checkout -------------------------------- */
 
 const PAY_HELP = {
-  mtn: 'Pay with your MTN Mobile Money wallet',
-  airtel: 'Pay with your Airtel Money wallet',
-  card: 'Visa or Mastercard debit / credit card',
+  mtn: 'Pay from your MTN Mobile Money wallet',
+  airtel: 'Pay from your Airtel Money wallet',
+  card: 'Visa or Mastercard, on our card machine',
 };
 
-function Checkout({ shop, payments, lines, setQty, money, onPlaced, me }) {
+function Checkout({ shop, payments, lines, money, onPlaced, me, showUsd }) {
   const [f, setF] = useState(() => {
     let saved = {};
     try {
@@ -2100,7 +2182,7 @@ function Checkout({ shop, payments, lines, setQty, money, onPlaced, me }) {
       name: saved.name || '',
       phone: saved.phone || '',
       email: saved.email || '',
-      fulfilment: 'pickup',
+      fulfilment: 'delivery',
       address: saved.address || '',
       note: '',
       payment_method: payments[0]?.id || '',
@@ -2119,15 +2201,17 @@ function Checkout({ shop, payments, lines, setQty, money, onPlaced, me }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const set = (k) => (e) => setF((s) => ({ ...s, [k]: e.target.value }));
-  const total = lines.reduce((t, l) => t + l.qty * l.p.price, 0);
+  const { total } = cartTotals(lines);
+  const n = lines.reduce((t, l) => t + l.qty, 0);
+  const pay = payments.find((p) => p.id === f.payment_method);
 
   if (lines.length === 0) {
     return (
       <div className="st-wrap">
-        <div className="st-state">
+        <div className="st-state cc-empty">
           <h1>Your cart is empty</h1>
           <p>Add some products before checking out.</p>
-          <Link to="/products" className="st-btn primary">
+          <Link to="/products" className="cc-btn red">
             Browse products
           </Link>
         </div>
@@ -2163,30 +2247,31 @@ function Checkout({ shop, payments, lines, setQty, money, onPlaced, me }) {
     }
   }
 
-  return (
-    <div className="st-wrap st-checkout-page">
-      <nav className="st-crumbs" aria-label="Breadcrumb">
-        <Link to="/">Home</Link>
-        <ChevronRight aria-hidden="true" />
-        <span>Checkout</span>
-      </nav>
-      <ol className="st-steps" aria-label="Checkout steps">
-        <li className="done">
-          <span>
-            <Check />
-          </span>
-          Cart
-        </li>
-        <li className="on">
-          <span>2</span>Details &amp; payment
-        </li>
-        <li>
-          <span>3</span>Pay &amp; confirm
-        </li>
-      </ol>
+  const methods = [
+    [
+      'delivery',
+      'Delivery',
+      'Same-day in Kigali before 2 PM · 2–4 days to all provinces',
+      'Cost confirmed by phone',
+    ],
+    ['pickup', 'Store pickup', shop.address || 'Collect from our shop', 'Free'],
+  ];
 
-      <form className="st-co" onSubmit={place}>
-        <div className="st-co-main">
+  return (
+    <div className="st-wrap cc-checkout">
+      <div className="cc-co-head">
+        <h1 className="cc-h1">Checkout</h1>
+        <ol className="cc-steps" aria-label="Checkout steps">
+          <li className="done">1 Delivery</li>
+          <li className="on" aria-current="step">
+            2 Payment
+          </li>
+          <li>3 Confirm</li>
+        </ol>
+      </div>
+
+      <form className="cc-co" onSubmit={place}>
+        <div className="cc-co-main">
           {me ? (
             <div className="st-acct-strip">
               {me.picture ? (
@@ -2203,37 +2288,52 @@ function Checkout({ shop, payments, lines, setQty, money, onPlaced, me }) {
             <div className="st-acct-strip guest">
               <UserRound />
               <span>
-                <b>Checking out as a guest.</b> You'll get a private link to track and manage this
-                order. Want all your orders in one place?
+                <b>Checking out as a guest.</b> You'll get a private link to track this order.
               </span>
-              <Link to="/signin?next=/checkout" className="st-btn outline">
-                Sign in or register
+              <Link to="/signin?next=/checkout" className="cc-btn outline sm">
+                Log in
               </Link>
             </div>
           )}
-          <section className="st-co-card">
-            <h2>
-              <span>1</span>Your details
-            </h2>
-            <div className="st-field-row">
-              <label className="st-field">
-                Full name *
-                <input required value={f.name} onChange={set('name')} autoComplete="name" />
-              </label>
-              <label className="st-field">
-                Phone number *
+
+          <h2 className="cc-h2">Delivery method</h2>
+          <div className="cc-options three" role="radiogroup" aria-label="Delivery method">
+            {methods.map(([v, title, sub, price]) => (
+              <label key={v} className={f.fulfilment === v ? 'on' : ''}>
                 <input
-                  required
-                  type="tel"
-                  value={f.phone}
-                  onChange={set('phone')}
-                  autoComplete="tel"
-                  placeholder="e.g. 0700 000 000"
+                  type="radio"
+                  name="fulfilment"
+                  value={v}
+                  checked={f.fulfilment === v}
+                  onChange={set('fulfilment')}
                 />
+                <span className="cc-radio" aria-hidden="true" />
+                <b>{title}</b>
+                <small>{sub}</small>
+                <em>{price}</em>
               </label>
-            </div>
+            ))}
+          </div>
+
+          <h2 className="cc-h2">{f.fulfilment === 'delivery' ? 'Delivery address' : 'Your details'}</h2>
+          <div className="cc-fields">
             <label className="st-field">
-              {me ? 'Email (from your account)' : 'Email (optional, for order updates)'}
+              Full name
+              <input required value={f.name} onChange={set('name')} autoComplete="name" />
+            </label>
+            <label className="st-field">
+              Phone
+              <input
+                required
+                type="tel"
+                value={f.phone}
+                onChange={set('phone')}
+                autoComplete="tel"
+                placeholder="+250 7xx xxx xxx"
+              />
+            </label>
+            <label className="st-field">
+              {me ? 'Email (from your account)' : 'Email (optional)'}
               <input
                 type="email"
                 value={f.email}
@@ -2242,121 +2342,83 @@ function Checkout({ shop, payments, lines, setQty, money, onPlaced, me }) {
                 readOnly={Boolean(me)}
               />
             </label>
-          </section>
-
-          <section className="st-co-card">
-            <h2>
-              <span>2</span>How do you want to get it?
-            </h2>
-            <div className="st-method" role="radiogroup" aria-label="Delivery or pick up">
-              <label className={f.fulfilment === 'pickup' ? 'on' : ''}>
-                <input
-                  type="radio"
-                  name="fulfilment"
-                  value="pickup"
-                  checked={f.fulfilment === 'pickup'}
-                  onChange={set('fulfilment')}
-                />
-                <Store />
-                <span>
-                  <b>Pick up in store</b>
-                  <small>{shop.address || 'Collect from our shop'}</small>
-                </span>
-              </label>
-              <label className={f.fulfilment === 'delivery' ? 'on' : ''}>
-                <input
-                  type="radio"
-                  name="fulfilment"
-                  value="delivery"
-                  checked={f.fulfilment === 'delivery'}
-                  onChange={set('fulfilment')}
-                />
-                <Truck />
-                <span>
-                  <b>Delivery</b>
-                  <small>We'll confirm the delivery cost</small>
-                </span>
-              </label>
-            </div>
             {f.fulfilment === 'delivery' && (
-              <label className="st-field">
-                Delivery address *
-                <textarea
+              <label className="st-field span2">
+                District, street / landmark
+                <input
                   required
-                  rows={2}
                   value={f.address}
                   onChange={set('address')}
                   autoComplete="street-address"
+                  placeholder="e.g. Gasabo, KG 11 Ave, near Kimironko Market"
                 />
               </label>
             )}
             <label className="st-field">
-              Note for us (optional)
-              <input
-                value={f.note}
-                onChange={set('note')}
-                placeholder="Preferred colour, time to call…"
-              />
+              Note (optional)
+              <input value={f.note} onChange={set('note')} placeholder="Colour, time to call…" />
             </label>
-          </section>
+          </div>
 
-          <section className="st-co-card">
-            <h2>
-              <span>3</span>Payment method
-            </h2>
-            <div className="st-paylist" role="radiogroup" aria-label="Payment method">
-              {payments.map((p) => (
-                <label key={p.id} className={`st-payopt ${f.payment_method === p.id ? 'on' : ''}`}>
-                  <input
-                    type="radio"
-                    name="payment_method"
-                    value={p.id}
-                    checked={f.payment_method === p.id}
-                    onChange={set('payment_method')}
-                  />
-                  <span className="st-radio" aria-hidden="true" />
-                  <span className="st-payopt-text">
-                    <b>{p.label}</b>
-                    <small>{PAY_HELP[p.id]}</small>
-                  </span>
-                  <PayBadges payments={[p]} />
-                </label>
-              ))}
-            </div>
-            <p className="st-co-hint">
-              <ShieldCheck />
-              You'll see exactly how to pay on the next page. We confirm every payment before
-              handing over your order.
-            </p>
-          </section>
+          <h2 className="cc-h2">Payment method</h2>
+          <div className="cc-options list" role="radiogroup" aria-label="Payment method">
+            {payments.map((p) => (
+              <label key={p.id} className={f.payment_method === p.id ? 'on' : ''}>
+                <input
+                  type="radio"
+                  name="payment_method"
+                  value={p.id}
+                  checked={f.payment_method === p.id}
+                  onChange={set('payment_method')}
+                />
+                <span className="cc-radio" aria-hidden="true" />
+                <span className={`cc-paytag ${p.id}`}>{PAY_TAG[p.id] || 'PAY'}</span>
+                <span>
+                  <b>{p.label}</b>
+                  <small>{PAY_HELP[p.id] || ''}</small>
+                </span>
+              </label>
+            ))}
+          </div>
         </div>
 
-        <aside className="st-co-side">
-          <div className="st-co-card sticky">
-            <h2>Order summary</h2>
-            <CartLines lines={lines} money={money} setQty={setQty} />
-            <div className="st-sum">
-              <span>Subtotal</span>
-              <b>{money(total)}</b>
-            </div>
-            <div className="st-sum">
-              <span>{f.fulfilment === 'delivery' ? 'Delivery' : 'Pick up'}</span>
-              <span>{f.fulfilment === 'delivery' ? 'Confirmed by phone' : 'Free'}</span>
-            </div>
-            <div className="st-sum total">
+        <aside className="cc-co-side">
+          <div className="cc-darksum">
+            <h2>
+              {n} item{n === 1 ? '' : 's'}
+            </h2>
+            <ul>
+              {lines.map((l) => (
+                <li key={l.id}>
+                  <span>
+                    {l.qty}× {l.p.name}
+                  </span>
+                  <span>{(l.qty * l.p.price).toLocaleString('en-US')}</span>
+                </li>
+              ))}
+              <li className="sep">
+                <span>{f.fulfilment === 'delivery' ? 'Delivery' : 'Store pickup'}</span>
+                <span>{f.fulfilment === 'delivery' ? 'Confirmed by phone' : 'Free'}</span>
+              </li>
+            </ul>
+            <div className="cc-darksum-total">
               <span>Total</span>
-              <b>{money(total)}</b>
+              <span>
+                <b>{money(total)}</b>
+                {showUsd && <small>≈ {usd(total)}</small>}
+              </span>
             </div>
             {error && (
               <p className="st-error" role="alert">
                 {error}
               </p>
             )}
-            <button className="st-btn primary lg wide" disabled={busy}>
-              {busy ? 'Placing order…' : <>Place order · {money(total)}</>}
+            <button className="cc-btn red wide" disabled={busy}>
+              {busy ? 'Placing order…' : `Pay ${money(total)}${pay ? ` with ${PAY_TAG[pay.id] === 'CARD' ? 'card' : PAY_TAG[pay.id] || pay.label}` : ''}`}
             </button>
-            <p className="st-note">
-              By placing the order you agree that we contact you by phone or WhatsApp about it.
+            <p className="cc-darksum-note">
+              <ShieldCheck /> You'll see exactly how to pay on the next page. We confirm every
+              payment before handing over your order.
             </p>
           </div>
         </aside>
@@ -2426,7 +2488,7 @@ function InfoPage({ shop, pages, page, openQuote }) {
     <div className="st-wrap">
       <nav className="st-crumbs" aria-label="Breadcrumb">
         <Link to="/">Home</Link>
-        <ChevronRight />
+        <span aria-hidden="true">/</span>
         <span>{info.title}</span>
       </nav>
       <div className="st-info">
@@ -2564,20 +2626,22 @@ function OrderPage({ shop, money, no, token }) {
 
   return (
     <div className="st-wrap st-order">
-      <div className="st-order-hero">
-        <span className="st-order-ico">
-          <Check />
-        </span>
+      <div className="cc-order-head">
         <div>
-          <h1>
+          <small>
+            Order #{o.order_no}
+            {o.created_at &&
+              ` · placed ${new Date(String(o.created_at).replace(' ', 'T') + 'Z').toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`}
+          </small>
+          <h1 className="cc-h1">
             {o.status === 'new'
               ? `Thank you, ${o.customer_name.split(' ')[0]}! Your order is placed.`
-              : `Order ${o.order_no}`}
+              : statusText}
           </h1>
-          <p>
-            Order <b>{o.order_no}</b> · {statusText}
-          </p>
         </div>
+        <button className="cc-btn outline sm" onClick={() => window.print()}>
+          Print receipt
+        </button>
       </div>
 
       <div className="st-co">

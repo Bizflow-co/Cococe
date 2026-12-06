@@ -26,6 +26,7 @@ import {
   ArrowRight,
   ArrowLeft,
   MessageCircle,
+  Heart,
 } from 'lucide-react';
 import { Link, navigate, replaceUrl, getJSON, sendJSON, rememberedOrders } from '../storeLib.jsx';
 
@@ -180,10 +181,13 @@ export function SignInPage({ me, next, onSignedIn, codeChannel }) {
           <span className="st-auth-blob b1" />
           <span className="st-auth-blob b2" />
           <span className="st-auth-blob b3" />
-          <div className="st-auth-word mx-brand">
-            <img src="/logo-light.png" alt="Max Computer Ltd" />
+          <div className="st-auth-word cc-auth-logo">
+            <img src="/cococe-logo.png" alt="COCOCE" />
           </div>
-          <p className="st-auth-tag">Computers, phones and accessories you can trust</p>
+          <h2 className="cc-auth-title">Your wish is our Priority.</h2>
+          <p className="st-auth-tag">
+            Sign in to track orders, save your wishlist and check out faster with MoMo.
+          </p>
           <ul className="st-auth-perks">
             <li style={{ '--i': 0 }}>
               <Package /> All your orders in one place
@@ -217,7 +221,7 @@ export function SignInPage({ me, next, onSignedIn, codeChannel }) {
           ) : (
             <>
               <div className="st-auth-mlogo mx-brand">
-                <img src="/logo.png" alt="Max Computer Ltd" />
+                <img src="/cococe-logo.png" alt="COCOCE" />
               </div>
               <div className={`st-auth-tabs ${isReg ? 'reg' : ''}`} role="tablist">
                 <span className="st-auth-pill" />
@@ -228,7 +232,7 @@ export function SignInPage({ me, next, onSignedIn, codeChannel }) {
                   className={!isReg ? 'on' : ''}
                   onClick={() => switchTo('login')}
                 >
-                  Sign in
+                  Log in
                 </button>
                 <button
                   type="button"
@@ -237,7 +241,7 @@ export function SignInPage({ me, next, onSignedIn, codeChannel }) {
                   className={isReg ? 'on' : ''}
                   onClick={() => switchTo('register')}
                 >
-                  Create account
+                  Sign up
                 </button>
               </div>
 
@@ -337,7 +341,7 @@ export function SignInPage({ me, next, onSignedIn, codeChannel }) {
                       <span className="st-auth-spin" aria-label="Please wait" />
                     ) : (
                       <>
-                        {isReg ? 'Create account' : 'Sign in'} <ArrowRight />
+                        {isReg ? 'Create account' : 'Log in'} <ArrowRight />
                       </>
                     )}
                   </button>
@@ -684,7 +688,7 @@ export function OrderManage({ o, money, token, onChange }) {
                   </small>
                   {r.admin_note && (
                     <p className="st-reqs-note">
-                      <b>From Max Computer:</b> {r.admin_note}
+                      <b>From COCOCE:</b> {r.admin_note}
                     </p>
                   )}
                 </div>
@@ -836,6 +840,7 @@ export function OrderManage({ o, money, token, onChange }) {
 const SECTIONS = [
   ['overview', 'Overview', LayoutDashboard, '/account'],
   ['orders', 'My orders', Package, '/account/orders'],
+  ['wishlist', 'Wishlist', Heart, '/wishlist'],
   ['tracking', 'Order tracking', Truck, '/account/tracking'],
   ['payments', 'Payment history', Wallet, '/account/payments'],
   ['notifications', 'Notifications', Bell, '/account/notifications'],
@@ -927,15 +932,23 @@ function Loading({ error }) {
   return <div className="st-acct-empty">{error || 'Loading…'}</div>;
 }
 
+// Saved products live on this device (Storefront.jsx keeps them under this key).
+const wishCount = () => {
+  try {
+    return JSON.parse(localStorage.getItem('cococe-wishlist') || '[]').length;
+  } catch {
+    return 0;
+  }
+};
+
 function Overview({ me, money }) {
   const { data, error } = useLoad(accountApi.orders);
   if (!data) return <Loading error={error} />;
   const active = data.filter((o) => ['new', 'paid', 'ready'].includes(o.status));
-  const reqs = data.reduce((t, o) => t + (o.open_requests || 0), 0);
   return (
     <>
       <div className="st-acct-head">
-        <h1>Hello, {me.name.split(' ')[0]}</h1>
+        <h1>Muraho, {me.name.split(' ')[0]}</h1>
         <p>Here's what's happening with your orders.</p>
       </div>
       <div className="st-acct-kpis">
@@ -947,12 +960,12 @@ function Overview({ me, money }) {
         <Link to="/account/tracking">
           <Truck />
           <b>{active.length}</b>
-          <span>In progress</span>
+          <span>In transit</span>
         </Link>
-        <Link to="/account/orders">
-          <RotateCcw />
-          <b>{reqs}</b>
-          <span>Open requests</span>
+        <Link to="/wishlist">
+          <Heart />
+          <b>{wishCount()}</b>
+          <span>Wishlist</span>
         </Link>
         <Link to="/account/notifications">
           <Bell />

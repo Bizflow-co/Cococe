@@ -2429,25 +2429,25 @@ const DEFAULT_RECEIPT_TERMS = [
 /** Shop details everyone needs (receipts, POS). */
 const shopInfo = () => ({
   currency: getSetting('currency') || process.env.CURRENCY || 'RWF',
-  shop_name: getSetting('shop_name') || 'MAX COMPUTER LTD',
-  shop_phone: getSetting('shop_phone') || '+250 781 688 651 / +250 784 294 899',
+  shop_name: getSetting('shop_name') || 'COCOCE LTD',
+  shop_phone: getSetting('shop_phone') || '+250 787 195 425',
   store_auto: getSetting('store_auto', '1') !== '0',
   customer_codes: getSetting('customer_codes', '0') === '1',
   tax_rate: Number(getSetting('tax_rate', '18')),
-  shop_address: getSetting('shop_address') || '',
+  shop_address: getSetting('shop_address') || 'Kigali, Rwanda',
   receipt_footer: getSetting('receipt_footer') || 'Thank you for your business!',
   // A4 invoice details
   receipt_title: getSetting('receipt_title') || '',
-  receipt_color: getSetting('receipt_color') || '#e10600',
-  shop_tin: getSetting('shop_tin') || '143460470',
-  shop_email: getSetting('shop_email') || 'fidelemaxwell58@gmail.com',
+  receipt_color: getSetting('receipt_color') || '#ed1c24',
+  shop_tin: getSetting('shop_tin') || '',
+  shop_email: getSetting('shop_email') || 'Sales@cococe.rw',
   bank_accounts:
     getSetting('bank_accounts') ||
-    'EQUITY BANK ACCOUNT: RWF 4004100792131\nBANK OF KIGALI ACCOUNT: RWF 100251057324',
+    'BANK OF KIGALI ACCOUNT: 100085362741',
   receipt_terms: getSetting('receipt_terms') ?? DEFAULT_RECEIPT_TERMS,
   proforma_terms: getSetting('proforma_terms') ?? DEFAULT_PROFORMA_TERMS,
   director_title: getSetting('director_title') || 'Managing Director',
-  director_name: getSetting('director_name') || 'IMANIRIHOSE FIDELE',
+  director_name: getSetting('director_name') || '',
   shop_logo: getSetting('shop_logo') || '',
   shop_stamp: getSetting('shop_stamp') || '',
   shop_signature: getSetting('shop_signature') || '',
@@ -3018,7 +3018,7 @@ const host = process.env.HOST || '0.0.0.0';
 if (!process.env.VERCEL)
   app.listen(port, host, () => {
     console.log(
-      `Max Computer Ltd running at http://${host === '0.0.0.0' ? 'localhost' : host}:${port}`,
+      `COCOCE running at http://${host === '0.0.0.0' ? 'localhost' : host}:${port}`,
     );
     if (userCount() === 0)
       console.log('No accounts yet – the first person to sign up becomes the admin.');

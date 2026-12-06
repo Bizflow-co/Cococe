@@ -9,6 +9,7 @@ import './store-checkout.css';
 import './account.css';
 import './brand.css';
 import './documents.css';
+import './cococe.css';
 import { setupPwa } from './pwa.js';
 import { DialogHost } from './dialog.jsx';
 
