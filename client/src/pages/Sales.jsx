@@ -12,7 +12,7 @@ import {
   Printer,
   Pencil,
 } from 'lucide-react';
-import { api, canEdit, isAdmin, todayStr, useApp, CONDITION_LABEL } from '../lib.js';
+import { api, canDelete, canEdit, isAdmin, todayStr, useApp, CONDITION_LABEL } from '../lib.js';
 import { Badge, Empty, FormModal, Modal } from '../components/ui.jsx';
 import Receipt from '../components/Receipt.jsx';
 import { printList, esc } from '../printList.js';
@@ -954,7 +954,7 @@ function History({ initialQuery }) {
         <Receipt
           sale={open}
           onClose={() => setOpen(null)}
-          onVoid={isAdmin(me) ? voidSale : undefined}
+          onVoid={canDelete(me) ? voidSale : undefined}
         />
       )}
     </>

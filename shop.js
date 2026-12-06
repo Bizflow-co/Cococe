@@ -12,7 +12,7 @@ import {
   getSetting,
   setSetting,
 } from './db.js';
-import { can, perm, requireAdmin, canSeeCost, canSeePrice } from './auth.js';
+import { can, perm, requireAdmin, canDelete, canSeeCost, canSeePrice } from './auth.js';
 import { stockChanged } from './notifier.js';
 import { registerInstallmentRoutes } from './installments.js';
 import { wrap, num, required, opt, round2, feature } from './util.js';
@@ -687,7 +687,11 @@ export function registerShopRoutes(app) {
   app.post(
     '/api/sales/:id/void',
     feature('sales'),
-    requireAdmin,
+    // the admin and accountants can void; only the admin deletes a sale
+    (req, res, next) =>
+      canDelete(req.user)
+        ? next()
+        : res.status(403).json({ error: 'Only the admin or an accountant can void a sale' }),
     wrap((req, res) => {
       const sale = db.prepare('SELECT * FROM sales WHERE id = ?').get(req.params.id);
       if (!sale) return res.status(404).json({ error: 'Sale not found' });
