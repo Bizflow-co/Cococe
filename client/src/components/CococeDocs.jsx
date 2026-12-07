@@ -659,7 +659,14 @@ export function CococeDeposit({ order: o, company, terms, imageUrl }) {
         <tbody>
           <tr className="cd-line">
             <td>
-              <Desc text={o.description} />
+              {o.product_name ? (
+                <>
+                  <b>{o.product_name}</b>
+                  {o.description ? ` — ${o.description}` : ''}
+                </>
+              ) : (
+                <Desc text={o.description} />
+              )}
             </td>
             <td>{o.qty}</td>
             <td>{money(o.total)}</td>

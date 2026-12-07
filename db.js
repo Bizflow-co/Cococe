@@ -579,6 +579,9 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS idx_deposit_payments_order ON deposit_payments(order_id);
   CREATE INDEX IF NOT EXISTS idx_deposit_payments_day ON deposit_payments(paid_on);
 `);
+// the product: one from stock (item_id), or a name typed in for something not in stock
+addColumn('deposit_orders', 'item_id', 'INTEGER');
+addColumn('deposit_orders', 'product_name', 'TEXT');
 
 // Credits given from stock: who gave it, and verification of the payment by an admin or accountant.
 // A credit sale only counts as a sale once its credit is fully paid AND verified (counted on the verification date).

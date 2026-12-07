@@ -41,6 +41,8 @@ export function DepositOrderPage({ shop, products, payments, money, me }) {
   const qs = new URLSearchParams(location.search);
   const [f, setF] = useState(() => ({
     product_id: qs.get('product') || '',
+    custom: !qs.get('product'), // ordering something that is not in our store
+    product_name: '',
     description: '',
     qty: Number(qs.get('qty')) || 1,
     client_name: '',
@@ -84,7 +86,7 @@ export function DepositOrderPage({ shop, products, payments, money, me }) {
     if (!f.method && methods[0]) setF((s) => ({ ...s, method: methods[0].id }));
   }, [methods]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const product = products.find((p) => String(p.id) === String(f.product_id));
+  const product = f.custom ? null : products.find((p) => String(p.id) === String(f.product_id));
   const total = product ? (product.price ?? product.unit_price ?? 0) * (Number(f.qty) || 1) : 0;
 
   async function pickImage(e) {
@@ -103,10 +105,14 @@ export function DepositOrderPage({ shop, products, payments, money, me }) {
   async function submit(e) {
     e.preventDefault();
     setError('');
-    if (!product && !f.description.trim()) return setError('Choose a product or describe what you want to order.');
+    if (f.custom && !f.product_name.trim()) return setError('Type the name of the product you want.');
+    if (!f.custom && !product) return setError('Choose a product, or pick "Not in our store" and type its name.');
     setBusy(true);
     try {
-      const r = await sendJSON('/store/deposits', f);
+      const { custom, ...body } = f;
+      if (custom) body.product_id = '';
+      else body.product_name = '';
+      const r = await sendJSON('/store/deposits', body);
       remember({ no: r.number, token: r.token, at: Date.now() });
       navigate(slipUrl(r.number, r.token));
     } catch (err) {
@@ -151,26 +157,58 @@ export function DepositOrderPage({ shop, products, payments, money, me }) {
           )}
 
           <h2 className="cc-h2">What do you want to order?</h2>
+          <div className="cc-options three dep-kind" role="radiogroup" aria-label="Where the product comes from">
+            {[
+              [false, 'From our store', 'Pick a product we sell'],
+              [true, 'Not in our store', 'Type the product name yourself'],
+            ].map(([v, t, sub]) => (
+              <label key={t} className={f.custom === v ? 'on' : ''}>
+                <input
+                  type="radio"
+                  name="dep-kind"
+                  checked={f.custom === v}
+                  onChange={() => setF((s) => ({ ...s, custom: v }))}
+                />
+                <span className="cc-radio" aria-hidden="true" />
+                <span>
+                  <b>{t}</b>
+                  <small>{sub}</small>
+                </span>
+              </label>
+            ))}
+          </div>
           <div className="cc-fields">
+            {f.custom ? (
+              <label className="st-field span2">
+                Product name
+                <input
+                  required
+                  value={f.product_name}
+                  onChange={set('product_name')}
+                  placeholder="e.g. Dell UltraSharp U3417W 34-inch monitor"
+                  maxLength={200}
+                />
+              </label>
+            ) : (
+              <label className="st-field span2">
+                Product
+                <select value={f.product_id} onChange={set('product_id')} required>
+                  <option value="">— Choose a product —</option>
+                  {products.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name} · {money(p.price ?? p.unit_price ?? 0)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             <label className="st-field span2">
-              Product from our store (optional)
-              <select value={f.product_id} onChange={set('product_id')}>
-                <option value="">— Something else (describe it below) —</option>
-                {products.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name} · {money(p.price ?? p.unit_price ?? 0)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="st-field span2">
-              {product ? 'Details (colour, specs…), optional' : 'Product description, model or reference'}
+              Details: colour, specifications, model or reference (optional)
               <textarea
                 rows={3}
                 value={f.description}
                 onChange={set('description')}
-                required={!product}
-                placeholder="e.g. Monitor — Model / Reference: 5 527sf"
+                placeholder="e.g. Model / Reference: 5 527sf, black"
               />
             </label>
             <label className="st-field">
@@ -260,7 +298,7 @@ export function DepositOrderPage({ shop, products, payments, money, me }) {
             <h2>Order summary</h2>
             <ul>
               <li>
-                <span>{product ? product.name : f.description.trim() || 'Your product'}</span>
+                <span>{product ? product.name : f.product_name.trim() || 'Your product'}</span>
                 <b>× {f.qty || 1}</b>
               </li>
               <li>
@@ -299,7 +337,9 @@ export function DepositOrderPage({ shop, products, payments, money, me }) {
                   <li key={o.number || o.no}>
                     <Link to={slipUrl(o.number || o.no, o.token)}>
                       <b>{o.number || o.no}</b>
-                      {o.description && <span>{o.description.slice(0, 40)}</span>}
+                      {(o.product_name || o.description) && (
+                        <span>{[o.product_name, o.description].filter(Boolean).join(' — ').slice(0, 40)}</span>
+                      )}
                       {o.status && <em>{STATUS[o.status]}</em>}
                     </Link>
                   </li>

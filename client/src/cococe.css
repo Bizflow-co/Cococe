@@ -2189,3 +2189,18 @@
   font-size: 13px;
   text-align: right;
 }
+.dep-kind {
+  margin-bottom: 14px;
+}
+.dep-kind.cc-options.three {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.dep-kind label > span:last-child {
+  display: flex;
+  flex-direction: column;
+}
+.dep-kind small {
+  color: #7a7a80;
+  font-size: 12px;
+  font-weight: 400;
+}

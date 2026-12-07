@@ -75,17 +75,47 @@ function nextNumber(id) {
   return `DS-${String(id).padStart(5, '0')}`;
 }
 
+/** "Product name — details", as printed on the slip and in the activity log. */
+export const productLabel = (o) =>
+  [o.product_name, o.description].map((x) => String(x || '').trim()).filter(Boolean).join(' — ');
+
+/**
+ * The product: a stock item (its name, and its price when no price is given), or a name typed in
+ * for something that is not in stock. `details` are the specifications, model or reference.
+ */
+function productFields(b, before, qty, { storeOnly = false } = {}) {
+  const itemId = Number(b.item_id ?? b.product_id) || null;
+  const item = itemId
+    ? db
+        .prepare(`SELECT id, name, unit_price FROM stock WHERE id = ?${storeOnly ? ' AND on_store = 1' : ''}`)
+        .get(itemId)
+    : null;
+  const name = item ? item.name : (opt(b.product_name) || '').slice(0, 200) || null;
+  const details = (opt(b.description) || '').slice(0, 2000);
+  if (!name && !details) throw new Error('Enter the product name');
+  const priceGiven = b.total !== undefined && b.total !== null && String(b.total).trim() !== '';
+  return {
+    item_id: item?.id ?? null,
+    product_name: name,
+    description: details,
+    itemTotal: item && !priceGiven ? round2((item.unit_price || 0) * qty) : null,
+  };
+}
+
 /** Validated order fields (staff form). */
 function orderFields(b, before) {
-  const total = num(b.total ?? before?.total ?? 0, 'Total price');
   const qty = num(b.qty ?? before?.qty ?? 1, 'Quantity', { min: 0.01 });
+  const product = productFields(b, before, qty);
+  const total = product.itemTotal ?? num(b.total ?? before?.total ?? 0, 'Total price');
   const due = opt(b.due_date);
   if (due && !isDay(due)) throw new Error('Balance due date is not valid');
   return {
     client_name: required(b.client_name, 'Client name').slice(0, 200),
     client_phone: (opt(b.client_phone) || '').slice(0, 60) || null,
     client_email: (opt(b.client_email) || '').slice(0, 200) || null,
-    description: required(b.description, 'Product description').slice(0, 2000),
+    item_id: product.item_id,
+    product_name: product.product_name,
+    description: product.description,
     qty,
     total,
     due_date: due,
@@ -186,27 +216,18 @@ export function registerDepositStoreRoutes(app) {
       const name = required(b.client_name, 'Your name').slice(0, 200);
       const phone = required(b.client_phone, 'Phone number').slice(0, 60);
       const qty = num(b.qty ?? 1, 'Quantity', { min: 1 });
-      // ordering a listed product: its storefront price; otherwise staff set the price
-      let description = opt(b.description);
-      let total = 0;
-      if (b.product_id) {
-        const p = db
-          .prepare('SELECT name, unit_price FROM stock WHERE id = ? AND on_store = 1')
-          .get(Number(b.product_id));
-        if (p) {
-          description = description ? `${p.name} — ${description}` : p.name;
-          total = round2((p.unit_price || 0) * qty);
-        }
-      }
-      if (!description) throw new Error('Describe the product you want to order');
+      // a listed product: its storefront price; a product typed in: staff set the price
+      const product = productFields({ ...b, total: undefined }, null, qty, { storeOnly: true });
+      const total = product.itemTotal ?? 0;
       const claimed = b.deposit === '' || b.deposit == null ? 0 : num(b.deposit, 'Deposit');
       const token = randomBytes(18).toString('base64url');
       const id = transaction(() => {
         const r = db
           .prepare(
-            `INSERT INTO deposit_orders (token, account_id, client_name, client_phone, client_email, description,
+            `INSERT INTO deposit_orders (token, account_id, client_name, client_phone, client_email,
+               item_id, product_name, description,
                qty, total, image, note, claimed_amount, claimed_method, claimed_ref, status, source)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 'store')`,
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 'store')`,
           )
           .run(
             token,
@@ -214,7 +235,9 @@ export function registerDepositStoreRoutes(app) {
             name,
             phone,
             (opt(b.client_email) || req.customer?.email || '').slice(0, 200) || null,
-            description.slice(0, 2000),
+            product.item_id,
+            product.product_name,
+            product.description,
             qty,
             total,
             cleanImage(b.image),
@@ -228,7 +251,7 @@ export function registerDepositStoreRoutes(app) {
         return oid;
       });
       const o = getOrder(id);
-      logActivity({ name: `${name} (storefront)` }, 'New order from the store', `${o.number}: ${description.slice(0, 80)}`);
+      logActivity({ name: `${name} (storefront)` }, 'New order from the store', `${o.number}: ${productLabel(o).slice(0, 80)}`);
       res.status(201).json({ number: o.number, token });
     }),
   );
@@ -262,11 +285,12 @@ export function registerDepositRoutes(app) {
       db
         .prepare(
           `SELECT * FROM deposit_orders
-           WHERE (number LIKE ? OR client_name LIKE ? OR COALESCE(client_phone,'') LIKE ? OR description LIKE ?)
+           WHERE (number LIKE ? OR client_name LIKE ? OR COALESCE(client_phone,'') LIKE ?
+                  OR COALESCE(product_name,'') LIKE ? OR description LIKE ?)
            ${status ? 'AND status = ?' : ''}
            ORDER BY CASE status WHEN 'pending' THEN 0 ELSE 1 END, id DESC LIMIT 500`,
         )
-        .all(q, q, q, q, ...(status ? [status] : []))
+        .all(q, q, q, q, q, ...(status ? [status] : []))
         .map((o) => orderOut(o)),
     );
   });
@@ -292,15 +316,17 @@ export function registerDepositRoutes(app) {
       const id = transaction(() => {
         const r = db
           .prepare(
-            `INSERT INTO deposit_orders (token, client_name, client_phone, client_email, description, qty, total,
-               due_date, note, image, status, source, user_name)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', 'admin', ?)`,
+            `INSERT INTO deposit_orders (token, client_name, client_phone, client_email, item_id, product_name,
+               description, qty, total, due_date, note, image, status, source, user_name)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', 'admin', ?)`,
           )
           .run(
             randomBytes(18).toString('base64url'),
             f.client_name,
             f.client_phone,
             f.client_email,
+            f.item_id,
+            f.product_name,
             f.description,
             f.qty,
             f.total,
@@ -333,12 +359,15 @@ export function registerDepositRoutes(app) {
       // a new picture replaces the old one; an empty string removes it; undefined keeps it
       const image = b.image === undefined ? before.image : cleanImage(b.image);
       db.prepare(
-        `UPDATE deposit_orders SET client_name=?, client_phone=?, client_email=?, description=?, qty=?, total=?,
+        `UPDATE deposit_orders SET client_name=?, client_phone=?, client_email=?, item_id=?, product_name=?,
+           description=?, qty=?, total=?,
            due_date=?, note=?, image=?, status=?, updated_at=datetime('now','localtime') WHERE id=?`,
       ).run(
         f.client_name,
         f.client_phone,
         f.client_email,
+        f.item_id,
+        f.product_name,
         f.description,
         f.qty,
         f.total,

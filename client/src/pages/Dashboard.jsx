@@ -949,7 +949,10 @@ function DepositsPanel({ dep, money, go }) {
                 <span className="dep-recent-text">
                   <b>{o.client_name}</b>
                   <span>
-                    {o.number} · {o.description.length > 48 ? o.description.slice(0, 48) + '…' : o.description}
+                    {o.number} · {(() => {
+                      const t = [o.product_name, o.description].filter(Boolean).join(' — ');
+                      return t.length > 48 ? t.slice(0, 48) + '…' : t;
+                    })()}
                   </span>
                 </span>
                 <span className="dep-recent-amt">

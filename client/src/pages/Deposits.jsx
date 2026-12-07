@@ -44,6 +44,12 @@ export default function Deposits({ intent }) {
   const [rows, setRows] = useState([]);
   const [open, setOpen] = useState(null);
   const [modal, setModal] = useState(null);
+  const [catalog, setCatalog] = useState([]);
+  useEffect(() => {
+    api('/catalog')
+      .then(setCatalog)
+      .catch(() => {});
+  }, []);
   const methods = (shop?.payment_methods || 'Cash')
     .split(',')
     .map((m) => m.trim())
@@ -83,7 +89,7 @@ export default function Deposits({ intent }) {
         ? null
         : 'The customer orders a product and pays a deposit now. Print the deposit slip as their receipt.',
       initial: o
-        ? { ...o, image: o.has_image ? imgUrl(o) : '' }
+        ? { ...o, item_id: o.item_id ? String(o.item_id) : '', image: o.has_image ? imgUrl(o) : '' }
         : { qty: 1, paid_on: todayStr(), method: methods[0] },
       fields: [
         { name: 'client_name', label: 'Client name', required: true },
@@ -91,14 +97,48 @@ export default function Deposits({ intent }) {
         { name: 'client_email', label: 'Email', type: 'email' },
         { name: 'due_date', label: 'Balance due by', type: 'date' },
         {
-          name: 'description',
-          label: 'Product description (model / reference)',
-          type: 'textarea',
+          name: 'item_id',
+          label: 'Product from stock',
+          type: 'select',
+          full: true,
+          options: [
+            ['', '— Not in stock: type the product name below —'],
+            ...catalog.map((c) => [
+              String(c.id),
+              `${c.name}${c.unit_price ? ` · ${money(c.unit_price)}` : ''}${c.quantity != null ? ` · ${c.quantity} in stock` : ''}`,
+            ]),
+          ],
+        },
+        {
+          name: 'product_name',
+          label: 'Product name (not in stock)',
+          placeholder: 'e.g. Dell UltraSharp U3417W 34" monitor',
           required: true,
+          full: true,
+          showIf: (v) => !v.item_id,
+        },
+        {
+          name: 'description',
+          label: 'Details: specifications, model or reference (optional)',
+          type: 'textarea',
           full: true,
         },
         { name: 'qty', label: 'Quantity', type: 'number', step: 'any' },
-        { name: 'total', label: 'Total price (RWF)', type: 'number', step: 'any', required: true },
+        {
+          name: 'total',
+          label: 'Total price (RWF)',
+          type: 'number',
+          step: 'any',
+          required: true,
+          showIf: (v) => !v.item_id,
+        },
+        {
+          name: 'total',
+          label: 'Total price (RWF, empty = stock price × quantity)',
+          type: 'number',
+          step: 'any',
+          showIf: (v) => Boolean(v.item_id),
+        },
         ...(o
           ? [{ name: 'status', label: 'Status', type: 'select', options: DEPOSIT_STATUS }]
           : [
@@ -123,6 +163,7 @@ export default function Deposits({ intent }) {
       ],
       onSave: async (d) => {
         const body = { ...d };
+        if (body.item_id) delete body.product_name; // the stock item gives the name
         // keep the stored picture unless a new one was chosen or it was removed
         if (typeof body.image === 'string' && body.image.startsWith('/api/')) delete body.image;
         const saved = o
@@ -309,7 +350,9 @@ export default function Deposits({ intent }) {
                       </span>
                     )}
                     <span>
-                      {r.description.length > 80 ? r.description.slice(0, 80) + '…' : r.description}
+                      <b>{r.product_name || ''}</b>
+                      {r.product_name && r.description ? ' — ' : ''}
+                      {r.description.length > 70 ? r.description.slice(0, 70) + '…' : r.description}
                       <span className="sub">Qty {r.qty}</span>
                     </span>
                   </div>
