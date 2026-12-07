@@ -1,0 +1,10 @@
+# never upload the local database, chat files or secrets
+data/
+.env
+.env.*
+!.env.example
+node_modules/
+client/node_modules/
+client/dist/
+local-setup/
+deploy/
