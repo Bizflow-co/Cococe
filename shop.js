@@ -819,13 +819,36 @@ export function registerShopRoutes(app) {
   });
 
   /* ---------- warranty ---------- */
+  // warranty certificate: the sale's items (no cost prices) and the customer's details
+  app.get(
+    '/api/warranty/certificate/:saleId',
+    feature('warranty'),
+    perm('warranty', 'view'),
+    (req, res) => {
+      const sale = db
+        .prepare(
+          `SELECT s.id, s.receipt_no, s.customer_name, s.customer_phone, s.created_at, s.voided,
+                  c.address AS customer_address
+           FROM sales s LEFT JOIN customers c ON c.id = s.customer_id WHERE s.id = ?`,
+        )
+        .get(req.params.saleId);
+      if (!sale) return res.status(404).json({ error: 'Sale not found' });
+      const items = db
+        .prepare(
+          `SELECT id, name, serial, qty, unit_price, warranty_months, warranty_until
+           FROM sale_items WHERE sale_id = ? ORDER BY id`,
+        )
+        .all(sale.id);
+      res.json({ ...sale, items });
+    },
+  );
   app.get('/api/warranty', feature('warranty'), perm('warranty', 'view'), (req, res) => {
     const q = String(req.query.q || '').trim();
     const like = `%${q}%`;
     const rows = db
       .prepare(
         `
-      SELECT si.id, si.name, si.serial, si.warranty_months, si.warranty_until, s.receipt_no, s.customer_name, s.customer_phone,
+      SELECT si.id, si.sale_id, si.name, si.serial, si.warranty_months, si.warranty_until, s.receipt_no, s.customer_name, s.customer_phone,
              s.created_at AS sold_on, (SELECT COUNT(*) FROM warranty_claims c WHERE c.sale_item_id = si.id) AS claims
       FROM sale_items si JOIN sales s ON s.id = si.sale_id
       WHERE s.voided = 0 AND si.warranty_until IS NOT NULL
@@ -1235,6 +1258,8 @@ export function registerShopRoutes(app) {
       note: (opt(b.note) || '').slice(0, 1000) || null,
       subtotal,
       total: mode === 'added' ? round2(subtotal + tax) : subtotal,
+      client_phone: (opt(b.client_phone) || '').slice(0, 60) || null,
+      client_location: (opt(b.client_location) || '').slice(0, 200) || null,
       ...(withTax
         ? {
             tax_mode: mode,
@@ -1243,8 +1268,6 @@ export function registerShopRoutes(app) {
             template: ['classic', 'modern', 'corporate', 'khali'].includes(b.template)
               ? b.template
               : 'classic',
-            client_phone: (opt(b.client_phone) || '').slice(0, 60) || null,
-            client_location: (opt(b.client_location) || '').slice(0, 200) || null,
             rfq_ref: (opt(b.rfq_ref) || '').slice(0, 100) || null,
             validity: (opt(b.validity) || '').slice(0, 100) || null,
           }

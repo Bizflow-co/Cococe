@@ -143,6 +143,8 @@ export default function Settings() {
           shop_stamp: r.shop_stamp,
           shop_signature: r.shop_signature,
           proforma_terms: r.proforma_terms,
+          delivery_terms: r.delivery_terms,
+          warranty_terms: r.warranty_terms,
           starting_cash_date: r.starting_cash_date,
           starting_cash_cash: r.starting_cash_cash,
         });
@@ -361,6 +363,24 @@ export default function Settings() {
                 rows={5}
                 value={form.proforma_terms || ''}
                 onChange={set('proforma_terms')}
+              />
+            </label>
+            <label>
+              Delivery note terms
+              <small className="help">Printed on every new delivery note. One per line.</small>
+              <textarea
+                rows={6}
+                value={form.delivery_terms || ''}
+                onChange={set('delivery_terms')}
+              />
+            </label>
+            <label>
+              Warranty certificate terms
+              <small className="help">Printed on warranty certificates. One per line.</small>
+              <textarea
+                rows={6}
+                value={form.warranty_terms || ''}
+                onChange={set('warranty_terms')}
               />
             </label>
             <label>

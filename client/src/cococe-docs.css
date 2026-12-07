@@ -1,0 +1,620 @@
+/* =====================================================================
+   COCOCE LTD documents (proforma, delivery note, warranty certificate,
+   deposit slip): A4, edge to edge, measured from the owner's templates.
+   Everything is in mm so print matches the PDFs.
+   ===================================================================== */
+.receipt.cd-doc {
+  display: flex;
+  flex-direction: column;
+  min-height: 297mm;
+  font-family: 'Poppins', 'Segoe UI', Arial, sans-serif;
+  color: #272525;
+  background: #fff;
+}
+.receipt.cd-doc > * {
+  position: relative;
+}
+
+/* header */
+.receipt.cd-doc .cd-top {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 210mm;
+  height: 40mm;
+}
+.receipt.cd-doc .cd-logo {
+  position: absolute;
+  left: 5mm;
+  top: 6.8mm;
+  width: 66mm;
+  height: auto;
+}
+.receipt.cd-doc .cd-title {
+  position: absolute;
+  margin: 0;
+  color: #0a405e;
+  font-family: 'Poppins', 'Segoe UI', Arial, sans-serif;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  letter-spacing: 0;
+}
+.receipt.cd-proforma .cd-title {
+  right: 12.4mm;
+  top: 22.4mm;
+  font-size: 18mm;
+}
+.receipt.cd-warranty .cd-title {
+  right: 20.4mm;
+  top: 17.2mm;
+  text-align: right;
+}
+.receipt.cd-warranty .cd-title h1 {
+  margin: 0;
+  font-size: 10.98mm;
+  line-height: 1;
+  font-weight: 700;
+}
+.receipt.cd-warranty .cd-title span {
+  display: block;
+  font-size: 3.49mm;
+  line-height: 1;
+  margin-top: 1.2mm;
+}
+/* delivery note / deposit slip: red block letters with a dark drop shadow */
+.receipt.cd-delivery .cd-title,
+.receipt.cd-deposit .cd-title {
+  color: #c72a35;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  text-shadow:
+    0.5mm 0.5mm 0 #272424,
+    0.9mm 1.2mm 1.6mm rgba(0, 0, 0, 0.45);
+}
+.receipt.cd-delivery .cd-title {
+  right: 11mm;
+  top: 35.2mm;
+  font-size: 11.3mm;
+}
+.receipt.cd-deposit .cd-title {
+  right: 9mm;
+  top: 35mm;
+  font-size: 14.5mm;
+  -webkit-text-stroke: 0.25mm #272424;
+}
+
+/* ▷ arrows and the date pill */
+.receipt.cd-doc .cd-row {
+  position: absolute;
+  left: 0;
+  top: 52.7mm;
+  width: 210mm;
+  height: 10.4mm;
+}
+.receipt.cd-doc .cd-arrows {
+  position: absolute;
+  left: 15.5mm;
+  top: 2.2mm;
+  width: 92mm;
+  height: 6mm;
+}
+.receipt.cd-doc .cd-pill {
+  position: absolute;
+  left: 112.5mm;
+  right: 0;
+  top: 0;
+  height: 10.4mm;
+  background: #272424;
+  color: #fff;
+  border-radius: 5.2mm 0 0 5.2mm;
+  display: flex;
+  align-items: center;
+  gap: 6mm;
+  padding-left: 9mm;
+  font-size: 3.9mm;
+  white-space: nowrap;
+}
+.receipt.cd-doc .cd-pill b {
+  font-weight: 600;
+}
+.receipt.cd-warranty .cd-pill {
+  padding-left: 28.9mm;
+  gap: 8.4mm;
+}
+.receipt.cd-warranty .cd-pill .big {
+  font-size: 4.8mm;
+  font-weight: 500;
+}
+.receipt.cd-delivery .cd-pill {
+  padding-left: 20.2mm;
+}
+
+/* half rings at the page edges */
+.receipt.cd-doc .cd-ring {
+  position: absolute;
+  width: 28.6mm;
+  height: 28.6mm;
+  border-radius: 50%;
+  box-sizing: border-box;
+  border: 7.6mm solid #272424;
+}
+.receipt.cd-doc .cd-ring-left {
+  left: -14.3mm;
+  top: 65.1mm;
+}
+.receipt.cd-doc .cd-ring-right {
+  position: absolute;
+  left: 195.6mm;
+  bottom: 68.9mm;
+  border-color: #c72a35;
+}
+
+/* client block */
+.receipt.cd-doc .cd-client {
+  position: absolute;
+  left: 17.6mm;
+  top: 65.3mm;
+  font-size: 4.11mm;
+  line-height: 7.2mm;
+  max-width: 92mm;
+}
+.receipt.cd-doc .cd-client .cd-tin {
+  font-size: 3.39mm;
+  font-weight: 600;
+}
+.receipt.cd-proforma .cd-client {
+  left: 22.2mm;
+  top: 72.2mm;
+  font-family: Calibri, Carlito, 'Segoe UI', Arial, sans-serif;
+  font-size: 3.79mm;
+  line-height: 4.95mm;
+  color: #000;
+}
+.receipt.cd-delivery .cd-client {
+  left: 25mm;
+  top: 63.9mm;
+  line-height: 6.6mm;
+}
+
+/* dark column bar */
+.receipt.cd-doc .cd-bar {
+  margin: 103mm 16.7mm 0 15.6mm;
+  height: 9.9mm;
+  border-radius: 5mm;
+  background: #272424;
+  color: #fff;
+  font-weight: 700;
+  font-size: 3.7mm;
+  display: grid;
+  grid-template-columns: 44.7mm 72mm 36.7mm 1fr;
+  align-items: center;
+  padding-left: 6.3mm;
+  box-sizing: border-box;
+  white-space: nowrap;
+}
+.receipt.cd-delivery .cd-bar {
+  margin-left: 28mm;
+  margin-right: 41mm;
+  grid-template-columns: 70.4mm 1fr;
+  padding-left: 25.1mm;
+}
+.receipt.cd-deposit .cd-bar {
+  margin-right: 10mm;
+  grid-template-columns: 44.7mm 72mm 26mm 1fr;
+}
+
+/* item table: Times, thin peach rules, orange line under the header */
+.receipt.cd-doc .cd-table {
+  width: 159.2mm !important;
+  margin: 2.6mm 0 0 26.5mm !important;
+  border-collapse: collapse;
+  font-family: 'Times New Roman', Times, serif;
+  font-size: 2.76mm;
+  line-height: 1.15;
+  color: #000;
+  table-layout: fixed;
+}
+.receipt.cd-doc .cd-table th,
+.receipt.cd-doc .cd-table td {
+  border: 0.18mm solid #f8caad;
+  padding: 1mm 1.4mm;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+.receipt.cd-doc .cd-table th {
+  font-weight: 700;
+  height: 11.4mm;
+  white-space: normal;
+  border-bottom: 0.55mm solid #f4b083;
+}
+.receipt.cd-doc .cd-table .c {
+  text-align: center;
+}
+.receipt.cd-doc .cd-table .r {
+  text-align: right;
+}
+.receipt.cd-doc .cd-table .b {
+  font-weight: 700;
+}
+.receipt.cd-doc .cd-table tr.cd-line td {
+  height: 10.5mm;
+}
+.receipt.cd-doc .cd-table tr.cd-total td {
+  font-weight: 700;
+  height: 4.4mm;
+}
+.receipt.cd-proforma .cd-table col:nth-child(1) { width: 7.8mm; }
+.receipt.cd-proforma .cd-table th:nth-child(1) { width: 7.8mm; }
+.receipt.cd-proforma .cd-table th:nth-child(2) { width: auto; }
+.receipt.cd-proforma .cd-table th:nth-child(3) { width: 8.1mm; }
+.receipt.cd-proforma .cd-table th:nth-child(4) { width: 25.6mm; }
+.receipt.cd-proforma .cd-table th:nth-child(5) { width: 18.4mm; }
+.receipt.cd-proforma .cd-table th:nth-child(6) { width: 22.5mm; }
+
+.receipt.cd-warranty .cd-table {
+  width: 159.5mm !important;
+  margin-left: 22.7mm !important;
+  margin-top: 5.6mm !important;
+}
+.receipt.cd-warranty .cd-table th { height: 12mm; }
+.receipt.cd-warranty .cd-table th:nth-child(1) { width: 8.8mm; }
+.receipt.cd-warranty .cd-table th:nth-child(2) { width: auto; }
+.receipt.cd-warranty .cd-table th:nth-child(3) { width: 21.8mm; }
+.receipt.cd-warranty .cd-table th:nth-child(4) { width: 8.2mm; }
+.receipt.cd-warranty .cd-table th:nth-child(5) { width: 14.7mm; }
+.receipt.cd-warranty .cd-table th:nth-child(6) { width: 11.5mm; }
+.receipt.cd-warranty .cd-table tr.cd-line td { height: 22mm; }
+.receipt.cd-warranty .cd-until {
+  margin-top: 1mm;
+  font-style: italic;
+  color: #444;
+}
+
+.receipt.cd-delivery .cd-table {
+  width: 137.4mm !important;
+  margin-left: 28.7mm !important;
+  margin-top: 9.1mm !important;
+}
+.receipt.cd-delivery .cd-table th { height: 5mm; }
+.receipt.cd-delivery .cd-table th:nth-child(1) { width: 8.3mm; }
+.receipt.cd-delivery .cd-table th:nth-child(3) { width: 11mm; }
+.receipt.cd-delivery .cd-table td { padding-top: 1.2mm; padding-bottom: 1.2mm; }
+.receipt.cd-delivery .cd-table td:first-child { text-align: right; }
+
+.receipt.cd-doc .cd-note {
+  margin: 3mm 24mm 0 26.5mm;
+  font-size: 3mm;
+  color: #444;
+}
+
+/* bottom: terms, director's name + stamp, (delivery) received by */
+.receipt.cd-doc .cd-bottom {
+  margin-top: auto;
+  flex-shrink: 0;
+  height: 65mm;
+  z-index: 2;
+}
+.receipt.cd-warranty .cd-bottom { height: 90.5mm; }
+.receipt.cd-delivery .cd-bottom { height: 87.5mm; }
+.receipt.cd-deposit .cd-bottom { height: 89mm; }
+
+.receipt.cd-doc .cd-terms {
+  position: absolute;
+  left: 11.2mm;
+  top: 0;
+  width: 76mm !important;
+  border-collapse: collapse;
+  font-family: Calibri, Carlito, Arial, sans-serif;
+  font-size: 2.7mm;
+  line-height: 1.22;
+  color: #000;
+}
+.receipt.cd-doc .cd-terms th,
+.receipt.cd-doc .cd-terms td {
+  border: 0.18mm solid #ed7d31;
+  padding: 0.15mm 1.2mm;
+  vertical-align: top;
+  text-align: left;
+}
+.receipt.cd-doc .cd-terms td:first-child,
+.receipt.cd-doc .cd-terms th:first-child {
+  width: 8.3mm;
+  font-weight: 700;
+}
+.receipt.cd-doc .cd-terms.orange th {
+  background: #ed7d31;
+  color: #fff;
+  font-weight: 400;
+  text-align: center;
+}
+.receipt.cd-doc .cd-terms.orange th:first-child {
+  text-align: left;
+}
+/* warranty / delivery: Times, peach rules, bold centred header */
+.receipt.cd-warranty .cd-terms,
+.receipt.cd-delivery .cd-terms,
+.receipt.cd-deposit .cd-terms {
+  font-family: 'Times New Roman', Times, serif;
+}
+.receipt.cd-warranty .cd-terms th,
+.receipt.cd-warranty .cd-terms td,
+.receipt.cd-delivery .cd-terms th,
+.receipt.cd-delivery .cd-terms td,
+.receipt.cd-deposit .cd-terms th,
+.receipt.cd-deposit .cd-terms td {
+  border-color: #f8caad;
+}
+.receipt.cd-warranty .cd-terms th,
+.receipt.cd-delivery .cd-terms th,
+.receipt.cd-deposit .cd-terms th {
+  font-weight: 700;
+  text-align: center;
+  border-bottom: 0.55mm solid #f4b083;
+}
+.receipt.cd-warranty .cd-terms {
+  left: 7.9mm;
+  width: 89.1mm !important;
+}
+.receipt.cd-warranty .cd-terms td,
+.receipt.cd-warranty .cd-terms th {
+  padding: 0.5mm 1.4mm 0.3mm;
+}
+.receipt.cd-delivery .cd-terms {
+  left: 14mm;
+  width: 79mm !important;
+  font-size: 2.96mm;
+}
+.receipt.cd-delivery .cd-terms th {
+  height: 6mm;
+}
+
+.receipt.cd-doc .cd-sign {
+  position: absolute;
+  left: 11mm;
+  width: 61.5mm;
+  top: 27.5mm;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  color: #272525;
+  white-space: nowrap;
+}
+.receipt.cd-warranty .cd-sign { top: 54.3mm; }
+.receipt.cd-delivery .cd-sign { top: 46.5mm; left: 22.4mm; width: 51.2mm; }
+.receipt.cd-deposit .cd-sign { top: 52.8mm; }
+.receipt.cd-doc .cd-sign-line {
+  width: 44.5mm;
+  margin: 0 0 2.6mm 11.6mm;
+  align-self: flex-start;
+  border-top: 0.2mm solid #272424;
+}
+.receipt.cd-warranty .cd-sign-line { visibility: hidden; }
+.receipt.cd-delivery .cd-sign-line { width: 43.8mm; margin-left: 0; margin-bottom: 9.5mm; }
+.receipt.cd-doc .cd-sign b {
+  font-size: 4.07mm;
+  font-weight: 600;
+  line-height: 1.2;
+  text-transform: uppercase;
+}
+.receipt.cd-doc .cd-sign span {
+  font-size: 3.39mm;
+  line-height: 1.5;
+  margin-left: 6mm;
+}
+.receipt.cd-delivery .cd-sign b { font-size: 3.24mm; }
+.receipt.cd-delivery .cd-sign span { font-size: 2.7mm; }
+.receipt.cd-doc .cd-stamp {
+  position: absolute;
+  left: 38mm;
+  top: -5mm;
+  width: 32mm;
+  height: auto;
+  mix-blend-mode: multiply;
+}
+.receipt.cd-warranty .cd-stamp { left: 36mm; top: -7mm; width: 38.5mm; }
+.receipt.cd-delivery .cd-stamp { left: 25mm; top: -2mm; width: 27mm; }
+
+.receipt.cd-doc .cd-received {
+  position: absolute;
+  left: 130.7mm;
+  top: 11.7mm;
+  font-size: 3.39mm;
+  line-height: 7.3mm;
+}
+.receipt.cd-doc .cd-received b {
+  font-weight: 600;
+  color: #000;
+}
+.receipt.cd-doc .cd-received div {
+  padding-left: 4.2mm;
+  position: relative;
+}
+.receipt.cd-doc .cd-received div::before {
+  content: '▷';
+  position: absolute;
+  left: 0;
+  color: #c72a35;
+  font-size: 3mm;
+}
+
+/* footer */
+.receipt.cd-doc .cd-foot {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 210mm;
+  height: 42mm;
+  z-index: 1;
+}
+.receipt.cd-doc .cd-foot > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.receipt.cd-doc .cd-contacts {
+  position: absolute;
+  left: 145.6mm;
+  top: 0;
+  color: #fff;
+  font-size: 3.39mm;
+  line-height: 1;
+}
+.receipt.cd-doc .cd-contacts > div {
+  display: flex;
+  align-items: center;
+  gap: 2.4mm;
+  height: 6.3mm;
+}
+.receipt.cd-doc .cd-contacts .cd-bank {
+  font-size: 3.99mm;
+  height: auto;
+  margin: 0.6mm 0 3.4mm 6.4mm;
+}
+.receipt.cd-doc .cd-contacts svg {
+  width: 4.4mm;
+  height: 4.4mm;
+  flex-shrink: 0;
+}
+.receipt.cd-doc .cd-powered {
+  position: absolute;
+  left: 4mm;
+  bottom: 2.6mm;
+  color: rgba(255, 255, 255, 0.75);
+  font-size: 2.2mm;
+}
+.receipt.cd-doc .cd-powered:empty {
+  display: none;
+}
+
+/* deposit slip pieces */
+.receipt.cd-deposit .cd-clienttable {
+  position: absolute;
+  left: 10.8mm;
+  top: 64.5mm;
+  border-collapse: collapse;
+  font-family: 'Times New Roman', Times, serif;
+  font-style: italic;
+  font-size: 2.76mm;
+  color: #000;
+}
+.receipt.cd-deposit .cd-clienttable th {
+  text-align: left;
+  font-weight: 700;
+  padding: 0 0 8.5mm;
+}
+.receipt.cd-deposit .cd-clienttable th:first-child {
+  width: 21mm;
+  padding-right: 22mm;
+}
+.receipt.cd-deposit .cd-clienttable td {
+  height: 12.3mm;
+  vertical-align: top;
+  padding: 0.5mm 1.8mm;
+  font-style: normal;
+}
+.receipt.cd-deposit .cd-clienttable td:first-child {
+  text-align: right;
+  font-style: italic;
+  border-right: 0.2mm solid #555;
+  padding-left: 0;
+}
+.receipt.cd-deposit .cd-clienttable tr:first-child td {
+  border-top: 0.2mm solid #555;
+}
+.receipt.cd-deposit .cd-clienttable tr:first-child td:last-child {
+  background: #f2f2f2;
+  width: 60mm;
+}
+.receipt.cd-deposit .cd-table {
+  width: 177.4mm !important;
+  margin-left: 26.5mm !important;
+  margin-top: 6.3mm !important;
+}
+.receipt.cd-deposit .cd-table th:nth-child(2) { width: 30.6mm; }
+.receipt.cd-deposit .cd-table th:nth-child(3) { width: 41mm; }
+.receipt.cd-deposit .cd-table tr.cd-line td { height: 12mm; }
+.receipt.cd-deposit .cd-photo {
+  margin: 4mm 0 0 26.5mm;
+  display: flex;
+  gap: 3mm;
+}
+.receipt.cd-deposit .cd-photo img {
+  max-height: 34mm;
+  max-width: 60mm;
+  object-fit: contain;
+  border: 0.2mm solid #f8caad;
+}
+.receipt.cd-deposit .cd-nb {
+  margin: 4mm 10mm 0 26.5mm;
+  font-family: 'Times New Roman', Times, serif;
+  font-size: 3.2mm;
+  font-weight: 700;
+  color: #000;
+}
+.receipt.cd-deposit .cd-terms {
+  left: 12.5mm;
+  width: 75.5mm !important;
+}
+.receipt.cd-deposit .cd-terms td:first-child,
+.receipt.cd-deposit .cd-terms th:first-child {
+  width: 24mm;
+}
+.receipt.cd-deposit .cd-summary {
+  position: absolute;
+  right: 1.5mm;
+  top: 21.5mm;
+  border-collapse: collapse;
+  font-family: 'Times New Roman', Times, serif;
+  font-size: 2.76mm;
+  color: #000;
+}
+.receipt.cd-deposit .cd-summary th {
+  font-style: italic;
+  font-weight: 700;
+  padding: 0 5mm 2.6mm;
+  border-bottom: 0.2mm solid #555;
+}
+.receipt.cd-deposit .cd-summary td {
+  padding: 1.4mm 1.8mm;
+  height: 5.5mm;
+}
+.receipt.cd-deposit .cd-summary td:first-child {
+  text-align: right;
+  font-style: italic;
+  border-right: 0.2mm solid #555;
+}
+.receipt.cd-deposit .cd-summary td:last-child {
+  background: #f2f2f2;
+  min-width: 26mm;
+}
+.receipt.cd-deposit .cd-summary tr:last-child td {
+  font-weight: 700;
+}
+
+.receipt.cd-doc .cd-table tr.cd-sub td {
+  height: 4.4mm;
+}
+.receipt.cd-doc .cd-void {
+  position: absolute;
+  left: 50mm;
+  top: 125mm;
+  z-index: 3;
+  transform: rotate(-18deg);
+  border: 1.2mm solid #c72a35;
+  color: #c72a35;
+  border-radius: 3mm;
+  padding: 1mm 6mm;
+  font-size: 16mm;
+  font-weight: 800;
+  opacity: 0.55;
+}
+.receipt.cd-doc .cd-table td.r,
+.receipt.cd-warranty .cd-table td:nth-child(n + 4),
+.receipt.cd-deposit .cd-table td:nth-child(n + 2) {
+  white-space: nowrap;
+}
+.receipt.cd-warranty .cd-table th:nth-child(6) {
+  width: 14mm;
+}

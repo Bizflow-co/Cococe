@@ -23,6 +23,7 @@ import {
   dayMonthYear,
 } from '../components/InvoiceSheet.jsx';
 import { ModernProforma, CorporateProforma } from '../components/ProformaDesigns.jsx';
+import { CococeProforma, CococeDelivery } from '../components/CococeDocs.jsx';
 import '../proforma-designs.css';
 import { askConfirm, showAlert } from '../dialog.jsx';
 
@@ -85,7 +86,7 @@ const KINDS = {
     numberLabel: 'DELIVERY No',
     withTax: false,
     // same conditions as on sales receipts (Settings → receipt conditions)
-    defaultTerms: (shop) => shop.receipt_terms || '',
+    defaultTerms: (shop) => shop.delivery_terms || shop.receipt_terms || '',
   },
 };
 
@@ -463,6 +464,9 @@ function DocSheet({ K, p }) {
   const { shop } = useApp();
   if (K.withTax && p.template === 'modern') return <ModernProforma p={p} />;
   if (K.withTax && p.template === 'corporate') return <CorporateProforma p={p} />;
+  // COCOCE's own designs: the 1st proforma book and every delivery note
+  if (K.withTax && (!p.template || p.template === 'classic')) return <CococeProforma p={p} />;
+  if (!K.withTax) return <CococeDelivery p={p} />;
   const meta = [
     p.proforma_no && `Ref. proforma: ${p.proforma_no}`,
     p.note && `Note: ${p.note}`,
@@ -517,7 +521,7 @@ function DocForm({ K, company, initial, onClose, onSaved }) {
   );
   const [note, setNote] = useState(initial?.note || '');
   const [taxMode, setTaxMode] = useState(
-    initial?.tax_mode || (design === 'khali' ? 'none' : other ? 'included' : 'added'),
+    initial?.tax_mode || (design === 'khali' ? 'none' : 'included'),
   );
   const [extra, setExtra] = useState({
     client_phone: initial?.client_phone || '',
@@ -597,7 +601,11 @@ function DocForm({ K, company, initial, onClose, onSaved }) {
     note,
     ...(K.withTax
       ? { tax_mode: mode, tax_rate: rate, template: design, ...extra }
-      : { proforma_no: initial?.proforma_no || '' }),
+      : {
+          proforma_no: initial?.proforma_no || '',
+          client_phone: extra.client_phone,
+          client_location: extra.client_location,
+        }),
     items: filled.map((l) => ({
       description: l.description.trim(),
       qty: Number(l.qty),
@@ -692,7 +700,7 @@ function DocForm({ K, company, initial, onClose, onSaved }) {
             <input type="date" required value={client.issued_on} onChange={setC('issued_on')} />
           </label>
         </div>
-        {other && (
+        {
           <div className="grid2" style={{ marginTop: 6 }}>
             <label>
               Client phone (Tel)
@@ -710,6 +718,8 @@ function DocForm({ K, company, initial, onClose, onSaved }) {
                 placeholder="e.g. KIGALI"
               />
             </label>
+            {K.withTax && (
+            <>
             <label>
               RFQ reference
               <input
@@ -726,8 +736,10 @@ function DocForm({ K, company, initial, onClose, onSaved }) {
                 placeholder="e.g. 1 month"
               />
             </label>
+            </>
+            )}
           </div>
-        )}
+        }
         <datalist id="pf-customers">
           {customers.map((c) => (
             <option key={c.id} value={c.name}>

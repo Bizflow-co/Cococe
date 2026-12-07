@@ -4,8 +4,8 @@ import { useApp } from '../lib.js';
 import { POWERED_BY } from '../poweredBy.js';
 
 /**
- * Suggested PDF file name: "<Client>-<number as printed>-MaxComputer",
- * e.g. "Chatcash-W-00042-MaxComputer" or "Chatcash-PF-00001-MaxComputer".
+ * Suggested PDF file name: "<Client>-<number as printed>-COCOCE",
+ * e.g. "Chatcash-W-00042-COCOCE" or "Chatcash-PF-00001-COCOCE".
  */
 export function invoiceFileName(client, number) {
   const who =
@@ -16,7 +16,7 @@ export function invoiceFileName(client, number) {
   const no = String(number || '')
     .trim()
     .replace(/[\\/:*?"<>|\s]+/g, '-');
-  return `${who}-${no}-MaxComputer`;
+  return `${who}-${no}-COCOCE`;
 }
 
 /** Phones and tablets: their browsers don't print hidden frames reliably, so they get a print page. */

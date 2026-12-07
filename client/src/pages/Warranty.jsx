@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Search, ShieldCheck, ShieldX, Pencil, Trash2 } from 'lucide-react';
+import { Search, ShieldCheck, ShieldX, Pencil, Trash2, Award, Printer } from 'lucide-react';
 import { api, canEdit, useApp, canDelete } from '../lib.js';
-import { Badge, Empty, FormModal } from '../components/ui.jsx';
+import { Badge, Empty, FormModal, Modal } from '../components/ui.jsx';
+import { CococeWarranty } from '../components/CococeDocs.jsx';
+import { printInvoice, invoiceFileName } from '../components/InvoiceSheet.jsx';
 import { askConfirm, showAlert } from '../dialog.jsx';
 
 export default function Warranty({ intent }) {
@@ -11,6 +13,11 @@ export default function Warranty({ intent }) {
   const [rows, setRows] = useState([]);
   const [claims, setClaims] = useState([]);
   const [modal, setModal] = useState(null);
+  const [cert, setCert] = useState(null);
+  const openCert = (r) =>
+    api('/warranty/certificate/' + r.sale_id)
+      .then(setCert)
+      .catch((e) => toast(e.message));
 
   const load = useCallback(() => {
     api('/warranty?q=' + encodeURIComponent(q))
@@ -142,6 +149,10 @@ export default function Warranty({ intent }) {
                 : ` ended ${single.warranty_until}`}
             </p>
           </div>
+          <button onClick={() => openCert(single)}>
+            <Award />
+            Warranty certificate
+          </button>
           {edit && single.active && (
             <button className="primary" onClick={() => openClaim(single)}>
               Record claim
@@ -193,6 +204,10 @@ export default function Warranty({ intent }) {
                   {r.claims > 0 && <span className="sub">{r.claims} claim(s)</span>}
                 </td>
                 <td className="actions">
+                  <button className="small" title="Warranty certificate" onClick={() => openCert(r)}>
+                    <Award />
+                    Certificate
+                  </button>
                   {edit && r.active && (
                     <button className="small" onClick={() => openClaim(r)}>
                       Claim
@@ -261,6 +276,33 @@ export default function Warranty({ intent }) {
         </table>
       </div>
       {modal && <FormModal {...modal} onClose={() => setModal(null)} />}
+      {cert && <CertificateModal sale={cert} onClose={() => setCert(null)} />}
     </>
+  );
+}
+
+/** COCOCE warranty certificate for one sale, ready to print on A4. */
+export function CertificateModal({ sale, onClose }) {
+  const { shop } = useApp();
+  return (
+    <Modal title={`Warranty certificate · ${sale.receipt_no}`} onClose={onClose} wide>
+      <CococeWarranty
+        sale={sale}
+        terms={shop.warranty_terms}
+        location={sale.customer_address}
+      />
+      <div className="row end" style={{ marginTop: 12 }}>
+        <button onClick={onClose}>Close</button>
+        <button
+          className="primary"
+          onClick={() =>
+            printInvoice(invoiceFileName(sale.customer_name, `WARRANTY-${sale.receipt_no}`))
+          }
+        >
+          <Printer />
+          Print A4
+        </button>
+      </div>
+    </Modal>
   );
 }

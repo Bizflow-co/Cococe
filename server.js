@@ -2424,12 +2424,49 @@ if (OLD_PAYMENT_DEFAULTS.includes(getSetting('payment_methods'))) {
     DEFAULT_PAYMENT_METHODS,
   );
 }
-const DEFAULT_PROFORMA_TERMS = [
+const OLD_PROFORMA_TERMS = [
   '1-day delivery',
   '1 year of warranty',
   'Proforma validity: 1 month',
   'Payment terms: bank transfer, cash or Mobile Money transfer',
   'Please send us a purchase order requesting the delivery of the product(s)',
+];
+// COCOCE's terms, as on the owner's proforma template
+const DEFAULT_PROFORMA_TERMS = [
+  'Prices include **18% VAT**.',
+  'Payment: 100% before delivery unless otherwise agreed.',
+  'Delivery: 1 day (in stock); 5–12 days (imports).',
+  'Warranty: 1 year or as per manufacturer.',
+  'Validity: Quotation valid for 7 days.',
+  'Goods remain property of **COCOCE LTD** until fully paid.',
+].join('\n');
+// the old Max Computer defaults move to COCOCE's terms once
+{
+  const cur = getSetting('proforma_terms');
+  const old5 = OLD_PROFORMA_TERMS.slice(0, 4).concat('Please send us a purchase order request');
+  if (cur != null && [OLD_PROFORMA_TERMS.join('\n'), old5.join('\n')].includes(cur))
+    setSetting('proforma_terms', DEFAULT_PROFORMA_TERMS);
+}
+// delivery notes and warranty certificates: the owner's templates
+const DEFAULT_DELIVERY_TERMS = [
+  'Product supplied as per approved quotation/proforma invoice.',
+  'Warranty period: 1 Year limited manufacturer warranty.',
+  'Customer is requested to inspect and verify the product upon delivery.',
+  'Warranty does not cover physical damage, liquid damage, or misuse.',
+  'Any defect covered under warranty must be reported immediately.',
+  'Ownership remains with COCOCE LTD until full payment is received.',
+].join('\n');
+const DEFAULT_WARRANTY_TERMS = [
+  'Goods sold are tested before delivery, 6 month for warranty',
+  'Warranty covers manufacturing defects only',
+  'Physical or liquid damage is not covered under warranty',
+  'No refund after delivery and acceptance , above 2hours for battery',
+  'Client must verify item condition upon delivery',
+  'Payment due upon invoice issuance unless otherwise agreed',
+  'Warranty does not cover software issues caused by user installation',
+  'COCOCE LTD is not responsible for damages after delivery',
+  'Warranty service requires original invoice or proof of purchase',
+  'Thank you for choosing COCOCE LTD – Your Trusted Partner in IT',
 ].join('\n');
 
 // Conditions printed on sales receipts until the admin changes them in Settings.
@@ -2459,6 +2496,8 @@ const shopInfo = () => ({
     'BANK OF KIGALI ACCOUNT: 100085362741',
   receipt_terms: getSetting('receipt_terms') ?? DEFAULT_RECEIPT_TERMS,
   proforma_terms: getSetting('proforma_terms') ?? DEFAULT_PROFORMA_TERMS,
+  delivery_terms: getSetting('delivery_terms') ?? DEFAULT_DELIVERY_TERMS,
+  warranty_terms: getSetting('warranty_terms') ?? DEFAULT_WARRANTY_TERMS,
   director_title: getSetting('director_title') || 'Managing Director',
   director_name: getSetting('director_name') || '',
   shop_logo: getSetting('shop_logo') || '',
@@ -2675,7 +2714,7 @@ app.put(
     ]) {
       if (b[k] !== undefined) setSetting(k, String(b[k]).trim().slice(0, 200));
     }
-    for (const k of ['bank_accounts', 'receipt_terms', 'proforma_terms']) {
+    for (const k of ['bank_accounts', 'receipt_terms', 'proforma_terms', 'delivery_terms', 'warranty_terms']) {
       if (b[k] !== undefined) setSetting(k, String(b[k]).trim().slice(0, 3000));
     }
     if (b.receipt_color !== undefined) {

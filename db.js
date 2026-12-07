@@ -535,6 +535,8 @@ db.exec(`
 `);
 
 addColumn('deliveries', 'subtotal', 'REAL');
+addColumn('deliveries', 'client_phone', 'TEXT');
+addColumn('deliveries', 'client_location', 'TEXT');
 
 // Credits given from stock: who gave it, and verification of the payment by an admin or accountant.
 // A credit sale only counts as a sale once its credit is fully paid AND verified (counted on the verification date).
