@@ -201,7 +201,7 @@
 }
 .receipt.cd-deposit .cd-bar {
   margin-right: 10mm;
-  grid-template-columns: 44.7mm 72mm 26mm 1fr;
+  grid-template-columns: 44.8mm 71.8mm 32.6mm 1fr;
 }
 
 /* item table: Times, thin peach rules, orange line under the header */
@@ -617,4 +617,87 @@
 }
 .receipt.cd-warranty .cd-table th:nth-child(6) {
   width: 14mm;
+}
+
+/* deposit slip: no bank line in the footer, sign lower, financial summary at the right */
+.receipt.cd-deposit .cd-bank {
+  display: none;
+}
+.receipt.cd-deposit .cd-contacts {
+  top: 11.6mm;
+}
+.receipt.cd-deposit .cd-sign {
+  top: 49.6mm;
+}
+.receipt.cd-deposit .cd-stamp {
+  left: 43.5mm;
+  top: -0.6mm;
+  width: 33mm;
+}
+.receipt.cd-deposit .cd-title {
+  top: 34.5mm;
+}
+.receipt.cd-deposit .cd-client {
+  left: 0;
+  top: 0;
+}
+/* deposit slip fixes: fixed widths for the small tables (the base invoice table is 100% wide) */
+.receipt.cd-deposit .cd-contacts > .cd-bank {
+  display: none;
+}
+.receipt.cd-deposit .cd-clienttable {
+  width: 82.2mm !important;
+  table-layout: fixed;
+}
+.receipt.cd-deposit .cd-clienttable th,
+.receipt.cd-deposit .cd-clienttable td {
+  border-left: 0;
+  border-bottom: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.receipt.cd-deposit .cd-clienttable th:first-child,
+.receipt.cd-deposit .cd-clienttable td:first-child {
+  width: 22.2mm;
+  padding-right: 1.6mm;
+}
+.receipt.cd-deposit .cd-clienttable th:last-child {
+  padding-left: 23mm;
+}
+.receipt.cd-deposit .cd-clienttable th {
+  border: 0;
+  padding-bottom: 8.5mm;
+}
+.receipt.cd-deposit .cd-clienttable td {
+  border-top: 0;
+  border-right: 0;
+}
+.receipt.cd-deposit .cd-clienttable td:first-child {
+  border-right: 0.2mm solid #555;
+}
+.receipt.cd-deposit .cd-clienttable tr:first-child td {
+  border-top: 0.2mm solid #555;
+}
+.receipt.cd-deposit .cd-summary {
+  width: 47.2mm !important;
+  table-layout: fixed;
+}
+.receipt.cd-deposit .cd-summary th,
+.receipt.cd-deposit .cd-summary td {
+  border: 0;
+  white-space: nowrap;
+}
+.receipt.cd-deposit .cd-summary th {
+  border-bottom: 0.2mm solid #555;
+  padding: 0 1.8mm 2.6mm;
+  text-align: center;
+}
+.receipt.cd-deposit .cd-summary th:first-child,
+.receipt.cd-deposit .cd-summary td:first-child {
+  width: 27.2mm;
+}
+.receipt.cd-deposit .cd-summary td:first-child {
+  border-right: 0.2mm solid #555;
+  text-align: right;
 }

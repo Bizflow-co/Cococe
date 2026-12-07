@@ -27,6 +27,7 @@ export function Calc({ parts, total, money, children }) {
 const IN = [
   ['sale', 'Sales'],
   ['credit_payment', 'Credit payments'],
+  ['deposit', 'Order deposits'],
   ['loan_received', 'Money borrowed'],
   ['owner_in', 'Owner adds'],
 ];
@@ -35,6 +36,7 @@ const OUT = [
   ['purchase', 'Stock bought'],
   ['loan_payment', 'Loans repaid'],
   ['credit_given', 'Money lent'],
+  ['deposit_refund', 'Order refunds'],
   ['owner_out', 'Owner takes'],
 ];
 

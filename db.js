@@ -538,6 +538,48 @@ addColumn('deliveries', 'subtotal', 'REAL');
 addColumn('deliveries', 'client_phone', 'TEXT');
 addColumn('deliveries', 'client_location', 'TEXT');
 
+// Orders with a deposit (customer orders a product and pays part now; the receipt is the deposit slip).
+// Placed by staff, or by the customer on the storefront (status 'pending' until staff check the money).
+db.exec(`
+  CREATE TABLE IF NOT EXISTS deposit_orders (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    number         TEXT UNIQUE,
+    token          TEXT,                     -- secret for the customer's slip link
+    account_id     INTEGER,                  -- storefront account that placed it
+    client_name    TEXT NOT NULL,
+    client_phone   TEXT,
+    client_email   TEXT,
+    description    TEXT NOT NULL,
+    qty            REAL NOT NULL DEFAULT 1,
+    total          REAL NOT NULL DEFAULT 0,  -- agreed price for the order
+    due_date       TEXT,                     -- when the balance must be paid
+    image          TEXT,                     -- attached picture (data URL)
+    note           TEXT,
+    claimed_amount REAL NOT NULL DEFAULT 0,  -- what the customer says they paid (online)
+    claimed_method TEXT,
+    claimed_ref    TEXT,
+    status         TEXT NOT NULL DEFAULT 'open', -- pending | open | ready | collected | cancelled
+    source         TEXT NOT NULL DEFAULT 'admin',
+    user_name      TEXT,
+    created_at     TEXT DEFAULT (datetime('now','localtime')),
+    updated_at     TEXT
+  );
+  CREATE INDEX IF NOT EXISTS idx_deposit_orders_status ON deposit_orders(status);
+  CREATE TABLE IF NOT EXISTS deposit_payments (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    order_id   INTEGER NOT NULL REFERENCES deposit_orders(id) ON DELETE CASCADE,
+    amount     REAL NOT NULL,                -- negative = money given back
+    method     TEXT,
+    ref        TEXT,
+    paid_on    TEXT NOT NULL,
+    note       TEXT,
+    user_name  TEXT,
+    created_at TEXT DEFAULT (datetime('now','localtime'))
+  );
+  CREATE INDEX IF NOT EXISTS idx_deposit_payments_order ON deposit_payments(order_id);
+  CREATE INDEX IF NOT EXISTS idx_deposit_payments_day ON deposit_payments(paid_on);
+`);
+
 // Credits given from stock: who gave it, and verification of the payment by an admin or accountant.
 // A credit sale only counts as a sale once its credit is fully paid AND verified (counted on the verification date).
 {

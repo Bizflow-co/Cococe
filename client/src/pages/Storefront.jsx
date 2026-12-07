@@ -44,6 +44,7 @@ import {
   Heart,
   Zap,
   RotateCcw,
+  ClipboardList,
 } from 'lucide-react';
 import {
   navigate,
@@ -55,6 +56,7 @@ import {
 } from '../storeLib.jsx';
 import { SignInPage, AccountPage, OrderManage, OrderTracker, accountApi } from './Account.jsx';
 import StoreAssistant from './StoreAssistant.jsx';
+import { DepositOrderPage, DepositSlipPage } from './StoreDeposit.jsx';
 
 /* =====================================================================
    Public online store (marketplace layout). It is the site's front page;
@@ -71,6 +73,9 @@ function readRoute() {
   if (path === '/checkout') return { page: 'checkout' };
   if (path === '/cart') return { page: 'cart' };
   if (path === '/wishlist') return { page: 'wishlist' };
+  if (path === '/order-deposit') return { page: 'deposit' };
+  const ds = path.match(/^\/deposit\/(DS-\d+)$/);
+  if (ds) return { page: 'depositslip', no: ds[1], token: new URLSearchParams(location.search).get('t') || '' };
   if (path === '/signin') return { page: 'signin', next: new URLSearchParams(location.search).get('next') || '' };
   const ao = path.match(/^\/account\/orders\/(WEB-\d+)$/);
   if (ao) return { page: 'account', section: 'orders', no: ao[1] };
@@ -451,6 +456,8 @@ export default function Storefront() {
           <CartPage {...ctx} lines={lines} setQty={setQty} note={cartNote} />
         )}
         {data && route.page === 'wishlist' && <WishlistPage {...ctx} />}
+        {data && route.page === 'deposit' && <DepositOrderPage {...ctx} />}
+        {data && route.page === 'depositslip' && <DepositSlipPage no={route.no} token={route.token} />}
         {data && route.page === 'checkout' && (
           <Checkout {...ctx} lines={lines} setQty={setQty} onPlaced={() => setCart([])} />
         )}
@@ -595,6 +602,14 @@ function Header({ categories, count, wishCount, route, me, showUsd }) {
             {me?.unread > 0 && <i className="cc-dot">{me.unread}</i>}
           </Link>
           <Link
+            to="/order-deposit"
+            className={`cc-act ${route.page === 'deposit' ? 'on' : ''}`}
+            aria-label="Order a product and pay a deposit"
+          >
+            <ClipboardList />
+            <span>Order</span>
+          </Link>
+          <Link
             to="/wishlist"
             className="cc-act"
             aria-label={`Wishlist, ${wishCount} item${wishCount === 1 ? '' : 's'}`}
@@ -630,6 +645,9 @@ function Header({ categories, count, wishCount, route, me, showUsd }) {
           ))}
           <Link to={catalogUrl({ sort: 'offers' })} className={`hot ${flash ? 'on' : ''}`}>
             Flash sale
+          </Link>
+          <Link to="/order-deposit" className={`hot ${route.page === 'deposit' ? 'on' : ''}`}>
+            Order &amp; deposit
           </Link>
         </div>
       </nav>
@@ -1699,6 +1717,12 @@ function ProductPage(props) {
               Buy now
             </button>
           </div>
+          <Link
+            to={`/order-deposit?product=${p.id}&qty=${qty}`}
+            className="cc-btn outline wide dep-cta"
+          >
+            <ClipboardList aria-hidden="true" /> Order now, pay a deposit
+          </Link>
 
           <dl className="cc-ship">
             <div>

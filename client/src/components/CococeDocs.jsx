@@ -30,9 +30,10 @@ export const DEFAULT_WARRANTY_TERMS = [
 ].join('\n');
 
 /** The COCOCE company profile, with the shop settings filling any gaps. */
-export function useCococe() {
-  const { shop } = useApp();
-  const c = shop.pf_companies?.modern || {};
+export function useCococe(override) {
+  // the storefront has no admin context: it passes the company details it got from the server
+  const shop = useApp()?.shop || {};
+  const c = override || shop.pf_companies?.modern || {};
   return {
     ...c,
     name: c.name || shop.shop_name || 'COCOCE LTD',
@@ -98,8 +99,8 @@ const Arrows = () => (
 );
 
 /** The page frame shared by the three documents. */
-function Frame({ kind, title, pill, client, bar, children, bottom }) {
-  const c = useCococe();
+function Frame({ kind, title, pill, client, bar, children, bottom, company }) {
+  const c = useCococe(company);
   const banks = lines(c.bank_accounts);
   return (
     <SheetPreview>
@@ -535,6 +536,159 @@ export function CococeWarranty({ sale, terms, tin, location }) {
         {sale.user_name ? ` · Served by: ${sale.user_name}` : ''}
         {sale.note ? ` · Note: ${sale.note}` : ''}
       </div>
+    </Frame>
+  );
+}
+
+/* ---------------- Deposit slip ---------------- */
+
+/** Fills {balance} and {due} in the deposit terms. */
+const fillTerms = (text, vars) =>
+  String(text || '').replace(/\{(balance|due|total|paid)\}/g, (_, k) => vars[k] ?? '');
+
+/**
+ * `order`: a deposit order with `paid`, `balance` and `payments`.
+ * `company`/`terms`: from the server (the storefront has no admin context).
+ * `imageUrl`: where the attached picture can be loaded from.
+ */
+export function CococeDeposit({ order: o, company, terms, imageUrl }) {
+  const c = useCococe(company);
+  const cur = 'FRW';
+  const money = (n) => `${fmt(n)} ${cur}`;
+  const due = o.due_date ? dayMonthYear(o.due_date) : 'the agreed date';
+  const vars = { balance: money(o.balance), due, total: money(o.total), paid: money(o.paid) };
+  const rows = lines(fillTerms(terms, vars)).map((t) => {
+    const m = /^([^:]{1,40}):\s*(.*)$/.exec(t);
+    return m ? [m[1], m[2]] : ['', t];
+  });
+  return (
+    <Frame
+      kind="deposit"
+      company={company}
+      title={<h1 className="cd-title">DEPOSIT SLIP</h1>}
+      pill={
+        <>
+          <span>Invoice: No {o.number || ''}</span>
+          <b>
+            Date&nbsp; {dayMonthYear(String(o.created_at || '').slice(0, 10))}
+          </b>
+        </>
+      }
+      client={
+        <table className="cd-clienttable">
+          <thead>
+            <tr>
+              <th>Client details</th>
+              <th>Information</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Client name</td>
+              <td>{o.client_name}</td>
+            </tr>
+            <tr>
+              <td>Telephone</td>
+              <td>{o.client_phone || ''}</td>
+            </tr>
+          </tbody>
+        </table>
+      }
+      bar={
+        <>
+          <span>Qty.</span>
+          <span>Item Description</span>
+          <span>Price</span>
+          <span>Deposit Price</span>
+        </>
+      }
+      bottom={
+        <>
+          {rows.length > 0 && (
+            <table className="cd-terms">
+              <thead>
+                <tr>
+                  <th>Terms &amp; Conditions</th>
+                  <th>Details</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map(([k, v], i) => (
+                  <tr key={i}>
+                    <td>{k}</td>
+                    <td>{v}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+          <table className="cd-summary">
+            <thead>
+              <tr>
+                <th>Financial Summary</th>
+                <th>Amount</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Total price</td>
+                <td>{money(o.total)}</td>
+              </tr>
+              <tr>
+                <td>Deposit paid</td>
+                <td>{money(o.paid)}</td>
+              </tr>
+              <tr>
+                <td>Balance due</td>
+                <td>{money(o.balance)}</td>
+              </tr>
+            </tbody>
+          </table>
+        </>
+      }
+    >
+      {o.status === 'cancelled' ? <div className="cd-void">CANCELLED</div> : null}
+      <table className="cd-table">
+        <thead>
+          <tr>
+            <th className="c">Product description</th>
+            <th className="c">Quantity</th>
+            <th className="c">Total price</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr className="cd-line">
+            <td>
+              <Desc text={o.description} />
+            </td>
+            <td>{o.qty}</td>
+            <td>{money(o.total)}</td>
+          </tr>
+        </tbody>
+      </table>
+      {o.total > 0 && (
+        <div className="cd-nb">
+          N.B: Paid {money(o.paid)} out of {money(o.total)}
+          {o.balance > 0 ? `, the rest (${money(o.balance)}) will be paid by ${due}.` : ' — fully paid.'}
+        </div>
+      )}
+      {(o.payments || []).length > 0 && (
+        <div className="cd-note">
+          Payments:{' '}
+          {o.payments
+            .map(
+              (p) =>
+                `${dayMonthYear(p.paid_on)} ${p.amount < 0 ? 'refund ' : ''}${money(Math.abs(p.amount))} (${p.method || 'Cash'})`,
+            )
+            .join(' · ')}
+        </div>
+      )}
+      {o.has_image && imageUrl && (
+        <div className="cd-photo">
+          <img src={imageUrl} alt="Picture attached to the order" />
+        </div>
+      )}
+      <span hidden>{c.name}</span>
     </Frame>
   );
 }

@@ -1,0 +1,398 @@
+// Orders with a deposit: a customer orders a product and pays part of the price now.
+// The receipt is the DEPOSIT SLIP. Staff take orders in the admin (Orders); customers can also
+// order on the storefront and attach a picture (the product they want, or their payment proof).
+// Online orders wait as 'pending' until staff check the money and record it as a payment.
+// Every payment (and refund) counts in the cash book, in its payment method's account.
+import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { db, getSetting, logActivity, today, transaction } from './db.js';
+import { wrap, num, required, opt, round2 } from './util.js';
+import { can, perm } from './auth.js';
+
+export const DEPOSIT_STATUSES = ['pending', 'open', 'ready', 'collected', 'cancelled'];
+
+// Terms printed on the deposit slip: "Label: details", one per line.
+// {balance} and {due} are filled in from the order.
+export const DEFAULT_DEPOSIT_TERMS = [
+  'Agreement: Both parties must follow this agreement.',
+  'Specifications: The product must match the agreed specifications.',
+  'Release: The product remains with COCOCE until full payment.',
+  'Balance: {balance}, payable by {due}.',
+  'Inspection: The client should inspect and test the product upon collection.',
+  'Warranty & refunds: Terms must be agreed upon in writing.',
+  'Validity: Until {due}.',
+].join('\n');
+
+const IMAGE_RE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
+function cleanImage(v) {
+  const img = String(v || '');
+  if (!img) return null;
+  if (img.length > 1_500_000 || !IMAGE_RE.test(img))
+    throw new Error('The picture is too large or is not a JPG/PNG image');
+  return img;
+}
+const isDay = (d) => /^\d{4}-\d{2}-\d{2}$/.test(String(d || ''));
+
+const paidOf = (id) =>
+  round2(
+    db.prepare('SELECT COALESCE(SUM(amount), 0) AS t FROM deposit_payments WHERE order_id = ?').get(id)
+      .t,
+  );
+const paymentsOf = (id) =>
+  db.prepare('SELECT * FROM deposit_payments WHERE order_id = ? ORDER BY paid_on, id').all(id);
+const getOrder = (id) => db.prepare('SELECT * FROM deposit_orders WHERE id = ?').get(id);
+
+/** An order without its picture and secret, with what is paid and what is left. */
+function orderOut(o, { payments = false } = {}) {
+  const { image, token, ...rest } = o;
+  const paid = paidOf(o.id);
+  return {
+    ...rest,
+    has_image: Boolean(image),
+    paid,
+    balance: round2(Math.max(0, (o.total || 0) - paid)),
+    ...(payments ? { payments: paymentsOf(o.id) } : {}),
+  };
+}
+
+/** COCOCE's details printed on the slip (public parts of the company profile). */
+function company() {
+  let c = {};
+  try {
+    c = JSON.parse(getSetting('pf_company_modern') || '{}');
+  } catch {}
+  const pick = ['name', 'phone', 'email', 'website', 'address', 'bank_accounts', 'currency'];
+  const out = Object.fromEntries(pick.map((k) => [k, c[k] || '']));
+  out.name ||= getSetting('shop_name') || 'COCOCE LTD';
+  out.phone ||= getSetting('shop_phone') || '';
+  out.email ||= getSetting('shop_email') || '';
+  out.director_name = c.director_name || getSetting('director_name') || 'NIYOMUGABE JEAN DE LA PAIX';
+  out.director_title = c.director_title || 'Director';
+  return out;
+}
+const depositTerms = () => getSetting('deposit_terms') ?? DEFAULT_DEPOSIT_TERMS;
+
+function nextNumber(id) {
+  return `DS-${String(id).padStart(5, '0')}`;
+}
+
+/** Validated order fields (staff form). */
+function orderFields(b, before) {
+  const total = num(b.total ?? before?.total ?? 0, 'Total price');
+  const qty = num(b.qty ?? before?.qty ?? 1, 'Quantity', { min: 0.01 });
+  const due = opt(b.due_date);
+  if (due && !isDay(due)) throw new Error('Balance due date is not valid');
+  return {
+    client_name: required(b.client_name, 'Client name').slice(0, 200),
+    client_phone: (opt(b.client_phone) || '').slice(0, 60) || null,
+    client_email: (opt(b.client_email) || '').slice(0, 200) || null,
+    description: required(b.description, 'Product description').slice(0, 2000),
+    qty,
+    total,
+    due_date: due,
+    note: (opt(b.note) || '').slice(0, 1000) || null,
+  };
+}
+
+function addPayment(order, b, user) {
+  const refund = b.kind === 'refund';
+  const amount = num(b.amount, 'Amount', { min: 0.01 });
+  const day = isDay(b.paid_on) ? b.paid_on : today();
+  db.prepare(
+    `INSERT INTO deposit_payments (order_id, amount, method, ref, paid_on, note, user_name)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+  ).run(
+    order.id,
+    refund ? -amount : amount,
+    (opt(b.method) || 'Cash').slice(0, 60),
+    (opt(b.ref) || '').slice(0, 100) || null,
+    day,
+    (opt(b.note) || '').slice(0, 300) || null,
+    user?.name || null,
+  );
+  return { amount, refund };
+}
+
+const sendImage = (res, img) => {
+  const m = /^data:(image\/[a-z]+);base64,(.*)$/.exec(img || '');
+  if (!m) return res.status(404).end();
+  res.set('Content-Type', m[1]);
+  res.set('Cache-Control', 'private, max-age=300');
+  res.send(Buffer.from(m[2], 'base64'));
+};
+
+/* ---------------- dashboard ---------------- */
+
+/** Orders summary for the dashboard, or null without access. */
+export function depositSummary(user) {
+  if (!can(user, 'deposits')) return null;
+  const live = db
+    .prepare("SELECT * FROM deposit_orders WHERE status IN ('pending', 'open', 'ready') ORDER BY id DESC")
+    .all()
+    .map((o) => orderOut(o));
+  const sum = (list, f) => round2(list.reduce((t, o) => t + (o[f] || 0), 0));
+  const active = live.filter((o) => o.status !== 'pending');
+  return {
+    pending: live.filter((o) => o.status === 'pending').length,
+    open: active.length,
+    ready: live.filter((o) => o.status === 'ready').length,
+    held: sum(active, 'paid'),
+    balance: sum(active, 'balance'),
+    overdue: active.filter((o) => o.due_date && o.due_date < today() && o.balance > 0).length,
+    recent: live.slice(0, 5),
+  };
+}
+
+/* ---------------- routes ---------------- */
+
+/** Public routes (storefront): registered before the staff login wall. */
+export function registerDepositStoreRoutes(app) {
+  const hits = new Map();
+  const limited = (key, max, ms) => {
+    const now = Date.now();
+    const list = (hits.get(key) || []).filter((t) => now - t < ms);
+    list.push(now);
+    hits.set(key, list);
+    return list.length > max;
+  };
+  const safeEqual = (a, b) => {
+    const x = Buffer.from(String(a || ''));
+    const y = Buffer.from(String(b || ''));
+    return x.length === y.length && timingSafeEqual(x, y);
+  };
+  /** The order if this visitor may see it: its secret link token, or the signed-in owner. */
+  const visible = (req) => {
+    const o = db.prepare('SELECT * FROM deposit_orders WHERE number = ?').get(req.params.no);
+    if (!o) return null;
+    if (req.customer && o.account_id === req.customer.id) return o;
+    return o.token && safeEqual(o.token, req.query.t) ? o : null;
+  };
+  const publicSlip = (o) => {
+    const out = orderOut(o, { payments: true });
+    delete out.user_name;
+    out.payments = out.payments.map((p) => ({
+      amount: p.amount,
+      method: p.method,
+      paid_on: p.paid_on,
+    }));
+    return { order: out, company: company(), terms: depositTerms(), token: o.token };
+  };
+
+  app.post(
+    '/api/store/deposits',
+    wrap((req, res) => {
+      if (limited(`dep:${req.ip}`, 6, 3600000))
+        return res.status(429).json({ error: 'Too many orders from this connection. Try again later.' });
+      const b = req.body || {};
+      const name = required(b.client_name, 'Your name').slice(0, 200);
+      const phone = required(b.client_phone, 'Phone number').slice(0, 60);
+      const qty = num(b.qty ?? 1, 'Quantity', { min: 1 });
+      // ordering a listed product: its storefront price; otherwise staff set the price
+      let description = opt(b.description);
+      let total = 0;
+      if (b.product_id) {
+        const p = db
+          .prepare('SELECT name, unit_price FROM stock WHERE id = ? AND on_store = 1')
+          .get(Number(b.product_id));
+        if (p) {
+          description = description ? `${p.name} — ${description}` : p.name;
+          total = round2((p.unit_price || 0) * qty);
+        }
+      }
+      if (!description) throw new Error('Describe the product you want to order');
+      const claimed = b.deposit === '' || b.deposit == null ? 0 : num(b.deposit, 'Deposit');
+      const token = randomBytes(18).toString('base64url');
+      const id = transaction(() => {
+        const r = db
+          .prepare(
+            `INSERT INTO deposit_orders (token, account_id, client_name, client_phone, client_email, description,
+               qty, total, image, note, claimed_amount, claimed_method, claimed_ref, status, source)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 'store')`,
+          )
+          .run(
+            token,
+            req.customer?.id ?? null,
+            name,
+            phone,
+            (opt(b.client_email) || req.customer?.email || '').slice(0, 200) || null,
+            description.slice(0, 2000),
+            qty,
+            total,
+            cleanImage(b.image),
+            (opt(b.note) || '').slice(0, 1000) || null,
+            claimed,
+            (opt(b.method) || '').slice(0, 60) || null,
+            (opt(b.ref) || '').slice(0, 100) || null,
+          );
+        const oid = Number(r.lastInsertRowid);
+        db.prepare('UPDATE deposit_orders SET number = ? WHERE id = ?').run(nextNumber(oid), oid);
+        return oid;
+      });
+      const o = getOrder(id);
+      logActivity({ name: `${name} (storefront)` }, 'New order from the store', `${o.number}: ${description.slice(0, 80)}`);
+      res.status(201).json({ number: o.number, token });
+    }),
+  );
+
+  app.get('/api/store/deposits/:no', (req, res) => {
+    const o = visible(req);
+    o ? res.json(publicSlip(o)) : res.status(404).json({ error: 'Order not found' });
+  });
+  app.get('/api/store/deposits/:no/image', (req, res) => {
+    const o = visible(req);
+    o ? sendImage(res, o.image) : res.status(404).end();
+  });
+  // the signed-in customer's own orders
+  app.get('/api/shop/deposits', (req, res) => {
+    if (!req.customer) return res.status(401).json({ error: 'Please sign in to your account' });
+    res.json(
+      db
+        .prepare('SELECT * FROM deposit_orders WHERE account_id = ? ORDER BY id DESC LIMIT 100')
+        .all(req.customer.id)
+        .map((o) => ({ ...orderOut(o), token: o.token, user_name: undefined })),
+    );
+  });
+}
+
+/** Staff routes (after the login wall). */
+export function registerDepositRoutes(app) {
+  app.get('/api/deposits', perm('deposits', 'view'), (req, res) => {
+    const q = `%${String(req.query.q || '').trim()}%`;
+    const status = DEPOSIT_STATUSES.includes(req.query.status) ? req.query.status : null;
+    res.json(
+      db
+        .prepare(
+          `SELECT * FROM deposit_orders
+           WHERE (number LIKE ? OR client_name LIKE ? OR COALESCE(client_phone,'') LIKE ? OR description LIKE ?)
+           ${status ? 'AND status = ?' : ''}
+           ORDER BY CASE status WHEN 'pending' THEN 0 ELSE 1 END, id DESC LIMIT 500`,
+        )
+        .all(q, q, q, q, ...(status ? [status] : []))
+        .map((o) => orderOut(o)),
+    );
+  });
+
+  app.get('/api/deposits/:id', perm('deposits', 'view'), (req, res) => {
+    const o = getOrder(req.params.id);
+    if (!o) return res.status(404).json({ error: 'Order not found' });
+    res.json({ ...orderOut(o, { payments: true }), company: company(), terms: depositTerms() });
+  });
+  app.get('/api/deposits/:id/image', perm('deposits', 'view'), (req, res) => {
+    const o = getOrder(req.params.id);
+    o ? sendImage(res, o.image) : res.status(404).end();
+  });
+
+  app.post(
+    '/api/deposits',
+    perm('deposits', 'edit'),
+    wrap((req, res) => {
+      const b = req.body || {};
+      const f = orderFields(b);
+      const image = cleanImage(b.image);
+      const deposit = Number(b.deposit) || 0;
+      const id = transaction(() => {
+        const r = db
+          .prepare(
+            `INSERT INTO deposit_orders (token, client_name, client_phone, client_email, description, qty, total,
+               due_date, note, image, status, source, user_name)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', 'admin', ?)`,
+          )
+          .run(
+            randomBytes(18).toString('base64url'),
+            f.client_name,
+            f.client_phone,
+            f.client_email,
+            f.description,
+            f.qty,
+            f.total,
+            f.due_date,
+            f.note,
+            image,
+            req.user.name,
+          );
+        const oid = Number(r.lastInsertRowid);
+        db.prepare('UPDATE deposit_orders SET number = ? WHERE id = ?').run(nextNumber(oid), oid);
+        if (deposit > 0)
+          addPayment({ id: oid }, { amount: deposit, method: b.method, ref: b.ref, paid_on: b.paid_on }, req.user);
+        return oid;
+      });
+      const o = getOrder(id);
+      logActivity(req.user, 'New order with deposit', `${o.number} for ${o.client_name}: ${o.total}`);
+      res.status(201).json(orderOut(o, { payments: true }));
+    }),
+  );
+
+  app.put(
+    '/api/deposits/:id',
+    perm('deposits', 'edit'),
+    wrap((req, res) => {
+      const before = getOrder(req.params.id);
+      if (!before) return res.status(404).json({ error: 'Order not found' });
+      const b = req.body || {};
+      const f = orderFields({ ...before, ...b }, before);
+      const status = DEPOSIT_STATUSES.includes(b.status) ? b.status : before.status;
+      // a new picture replaces the old one; an empty string removes it; undefined keeps it
+      const image = b.image === undefined ? before.image : cleanImage(b.image);
+      db.prepare(
+        `UPDATE deposit_orders SET client_name=?, client_phone=?, client_email=?, description=?, qty=?, total=?,
+           due_date=?, note=?, image=?, status=?, updated_at=datetime('now','localtime') WHERE id=?`,
+      ).run(
+        f.client_name,
+        f.client_phone,
+        f.client_email,
+        f.description,
+        f.qty,
+        f.total,
+        f.due_date,
+        f.note,
+        image,
+        status,
+        before.id,
+      );
+      logActivity(
+        req.user,
+        'Updated order',
+        `${before.number}${status !== before.status ? `: ${before.status} → ${status}` : ''}`,
+      );
+      res.json(orderOut(getOrder(before.id), { payments: true }));
+    }),
+  );
+
+  // record a payment (or money given back) on an order
+  app.post(
+    '/api/deposits/:id/payments',
+    perm('deposits', 'edit'),
+    wrap((req, res) => {
+      const o = getOrder(req.params.id);
+      if (!o) return res.status(404).json({ error: 'Order not found' });
+      const { amount, refund } = transaction(() => {
+        const r = addPayment(o, req.body || {}, req.user);
+        // the first money on an online order confirms it
+        if (o.status === 'pending')
+          db.prepare("UPDATE deposit_orders SET status = 'open', updated_at = datetime('now','localtime') WHERE id = ?").run(o.id);
+        return r;
+      });
+      logActivity(req.user, refund ? 'Order refund' : 'Order payment', `${o.number}: ${amount}`);
+      res.status(201).json(orderOut(getOrder(o.id), { payments: true }));
+    }),
+  );
+
+  app.delete('/api/deposits/:id/payments/:pid', perm('deposits', 'edit'), (req, res) => {
+    const o = getOrder(req.params.id);
+    const p = db
+      .prepare('SELECT * FROM deposit_payments WHERE id = ? AND order_id = ?')
+      .get(req.params.pid, req.params.id);
+    if (!o || !p) return res.status(404).json({ error: 'Payment not found' });
+    db.prepare('DELETE FROM deposit_payments WHERE id = ?').run(p.id);
+    logActivity(req.user, 'Deleted order payment', `${o.number}: ${p.amount}`);
+    res.json(orderOut(getOrder(o.id), { payments: true }));
+  });
+
+  app.delete('/api/deposits/:id', perm('deposits', 'edit'), (req, res) => {
+    const o = getOrder(req.params.id);
+    if (!o) return res.status(404).json({ error: 'Order not found' });
+    db.prepare('DELETE FROM deposit_orders WHERE id = ?').run(o.id);
+    db.prepare('DELETE FROM deposit_payments WHERE order_id = ?').run(o.id);
+    logActivity(req.user, 'Deleted order', `${o.number} for ${o.client_name}`);
+    res.json({ ok: true });
+  });
+}

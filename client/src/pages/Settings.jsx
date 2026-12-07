@@ -145,6 +145,7 @@ export default function Settings() {
           proforma_terms: r.proforma_terms,
           delivery_terms: r.delivery_terms,
           warranty_terms: r.warranty_terms,
+          deposit_terms: r.deposit_terms,
           starting_cash_date: r.starting_cash_date,
           starting_cash_cash: r.starting_cash_cash,
         });
@@ -381,6 +382,18 @@ export default function Settings() {
                 rows={6}
                 value={form.warranty_terms || ''}
                 onChange={set('warranty_terms')}
+              />
+            </label>
+            <label style={{ gridColumn: '1 / -1' }}>
+              Deposit slip terms
+              <small className="help">
+                One per line as "Label: details". {'{balance}'} and {'{due}'} are filled in from the
+                order.
+              </small>
+              <textarea
+                rows={7}
+                value={form.deposit_terms || ''}
+                onChange={set('deposit_terms')}
               />
             </label>
             <label>

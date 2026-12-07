@@ -30,6 +30,7 @@ import {
   ExternalLink,
   ListTodo,
   ShoppingBag,
+  ClipboardList,
   MessageCircle,
   PackageCheck,
   Wrench,
@@ -64,6 +65,7 @@ function InstallAdminApp({ toast }) {
 }
 import Calendar from './pages/Calendar.jsx';
 import OnlineOrders from './pages/OnlineOrders.jsx';
+import Deposits from './pages/Deposits.jsx';
 import {
   api,
   AppContext,
@@ -197,6 +199,13 @@ const TABS = [
     icon: Tags,
     sub: 'Product categories and the pictures customers see on the online store',
     allowed: (me) => canView(me, 'stock'),
+  },
+  {
+    id: 'deposits',
+    label: 'Orders',
+    icon: ClipboardList,
+    sub: 'Customer orders with a deposit. Print the deposit slip',
+    allowed: (me) => canView(me, 'deposits'),
   },
   {
     id: 'orders',
@@ -521,6 +530,11 @@ export default function App() {
             icon: CalendarRange,
             tab: 'installments',
           },
+          canEdit(me, 'deposits') && {
+            label: 'New order (deposit)',
+            icon: ClipboardList,
+            tab: 'deposits',
+          },
           canEdit(me, 'proformas') && { label: 'New proforma', icon: FileText, tab: 'proformas' },
           canEdit(me, 'deliveries') && {
             label: 'New delivery note',
@@ -781,6 +795,7 @@ export default function App() {
             {activeTab === 'credits' && <Debts key="credit" kind="credit" intent={pageIntent} />}
             {activeTab === 'storefront' && <StorefrontAdmin intent={pageIntent} />}
             {activeTab === 'orders' && <OnlineOrders />}
+            {activeTab === 'deposits' && <Deposits intent={pageIntent} />}
             {activeTab === 'calendar' && <Calendar intent={pageIntent} />}
             {activeTab === 'p-loans' && (
               <Debts key="p-loan" kind="loan" personal intent={pageIntent} />

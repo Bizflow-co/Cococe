@@ -137,6 +137,24 @@ export function movements(from, to) {
     .all(from, to))
     add(d.start_date, '', accountOf(d.method), d.amount, 'loan_received', `Money borrowed · ${d.person}`, { method: d.method || 'Cash' });
 
+  // orders with a deposit: deposits and balance payments in, money given back out
+  for (const p of db
+    .prepare(
+      `SELECT p.amount, p.method, p.paid_on, p.created_at, o.number, o.client_name
+       FROM deposit_payments p JOIN deposit_orders o ON o.id = p.order_id
+       WHERE p.paid_on BETWEEN ? AND ?`,
+    )
+    .all(from, to))
+    add(
+      p.paid_on,
+      String(p.created_at || '').slice(11, 16),
+      accountOf(p.method),
+      p.amount,
+      p.amount > 0 ? 'deposit' : 'deposit_refund',
+      `${p.amount > 0 ? 'Order deposit' : 'Order refund'} ${p.number} · ${p.client_name}`,
+      { method: p.method || 'Cash' },
+    );
+
   // expenses
   for (const e of db
     .prepare(

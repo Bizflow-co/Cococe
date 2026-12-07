@@ -9,6 +9,7 @@ export const MODULES = [
   'deliveries',
   'stock',
   'orders',
+  'deposits', // orders with a deposit (deposit slips)
   'storefront',
   'customers',
   'suppliers',
@@ -40,6 +41,7 @@ const INHERIT = {
   warranty: 'sales',
   tradeins: 'sales',
   orders: 'stock',
+  deposits: 'sales',
   storefront: 'stock',
 };
 const SESSION_DAYS = 7; // how long the browser keeps the cookie

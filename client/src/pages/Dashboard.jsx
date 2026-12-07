@@ -4,6 +4,8 @@ import { api, dueText, todayStr, useApp } from '../lib.js';
 import { Badge } from '../components/ui.jsx';
 import { COLORS, Donut, FlowChart, Spark, Trend } from '../components/charts.jsx';
 import CashBook from './CashBook.jsx';
+import { DepositBadge } from './Deposits.jsx';
+import { ClipboardList, ImageIcon } from 'lucide-react';
 import { Calc, cashParts } from './calc.jsx';
 
 export default function Dashboard() {
@@ -128,7 +130,7 @@ export default function Dashboard() {
   ];
   const ICON = { stock: Package, loans: HandCoins, credits: Wallet };
 
-  if (!d.stock && !d.loans && !d.credits && !d.sales && !d.expenses) {
+  if (!d.stock && !d.loans && !d.credits && !d.sales && !d.expenses && !d.deposits) {
     return (
       <div className="card">
         <p className="hint" style={{ margin: 0 }}>
@@ -293,6 +295,7 @@ export default function Dashboard() {
           </div>
         </section>
       )}
+      {d.deposits && <DepositsPanel dep={d.deposits} money={money} go={go} />}
       {/* KPI cards */}
       <div className="grid kpis">
         {d.cash && (
@@ -895,5 +898,70 @@ function Outstanding({ d, money }) {
         ].filter(Boolean)}
       />
     </div>
+  );
+}
+
+/** Orders with a deposit: what needs checking, what is held, and the latest orders with their pictures. */
+function DepositsPanel({ dep, money, go }) {
+  return (
+    <section className="card dep-panel" aria-labelledby="dep-panel-title">
+      <div className="dep-panel-head">
+        <h3 id="dep-panel-title">
+          <ClipboardList size={18} /> Orders &amp; deposits
+        </h3>
+        <button className="small" onClick={() => go('deposits')}>
+          Open orders
+        </button>
+      </div>
+      <div className="dep-stats">
+        <div className={dep.pending ? 'warn' : ''}>
+          <span>Online orders to check</span>
+          <b>{dep.pending}</b>
+        </div>
+        <div>
+          <span>Open orders</span>
+          <b>
+            {dep.open}
+            {dep.ready > 0 && <small> · {dep.ready} ready</small>}
+          </b>
+        </div>
+        <div>
+          <span>Deposits held</span>
+          <b>{money(dep.held)}</b>
+        </div>
+        <div className={dep.overdue ? 'warn' : ''}>
+          <span>Balance to collect{dep.overdue ? ` · ${dep.overdue} overdue` : ''}</span>
+          <b>{money(dep.balance)}</b>
+        </div>
+      </div>
+      {dep.recent.length > 0 && (
+        <ul className="dep-recent">
+          {dep.recent.map((o) => (
+            <li key={o.id}>
+              <button onClick={() => go('deposits', { id: o.id })}>
+                {o.has_image ? (
+                  <img src={`/api/deposits/${o.id}/image?v=${encodeURIComponent(o.updated_at || '')}`} alt="" loading="lazy" />
+                ) : (
+                  <span className="dep-noimg">
+                    <ImageIcon size={16} />
+                  </span>
+                )}
+                <span className="dep-recent-text">
+                  <b>{o.client_name}</b>
+                  <span>
+                    {o.number} · {o.description.length > 48 ? o.description.slice(0, 48) + '…' : o.description}
+                  </span>
+                </span>
+                <span className="dep-recent-amt">
+                  <b>{money(o.paid)}</b>
+                  <span>of {money(o.total)}</span>
+                </span>
+                <DepositBadge status={o.status} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }

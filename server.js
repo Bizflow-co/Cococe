@@ -50,6 +50,12 @@ import { planImport, runImport } from './importer.js';
 import { syncInstallmentDue } from './installments.js';
 import { registerChatRoutes } from './chat.js';
 import {
+  registerDepositStoreRoutes,
+  registerDepositRoutes,
+  depositSummary,
+  DEFAULT_DEPOSIT_TERMS,
+} from './deposits.js';
+import {
   registerCustomerRoutes,
   registerRequestAdminRoutes,
   orderFor,
@@ -508,6 +514,8 @@ registerCustomerRoutes(app, {
   moveOrder: (o, status, who) => moveOrder(o, status, who),
   payLabel: PAY_LABEL,
 });
+// orders with a deposit, placed on the storefront (public)
+registerDepositStoreRoutes(app);
 
 app.post(
   '/api/store/orders',
@@ -638,6 +646,7 @@ app.use('/api', (req, res, next) => {
 app.get('/api/me', (req, res) => res.json({ ...req.user, features: getFeatures() }));
 
 const { createSale } = registerShopRoutes(app);
+registerDepositRoutes(app);
 registerChatRoutes(app);
 registerRepairRoutes(app);
 registerRequestAdminRoutes(app, { moveOrder: (o, status, who) => moveOrder(o, status, who) });
@@ -2078,6 +2087,7 @@ app.get('/api/dashboard', (req, res) => {
   const m = Number(day.slice(5, 7)) - 1;
   const year = periodRange('year', day);
   const out = { year: year.label, date: day, isToday: day === today(), ...summaryFor(u) };
+  out.deposits = depositSummary(u);
 
   if (can(u, 'stock')) {
     // only products still in Stock: when stock is emptied, this year's figures go back to zero
@@ -2498,6 +2508,7 @@ const shopInfo = () => ({
   proforma_terms: getSetting('proforma_terms') ?? DEFAULT_PROFORMA_TERMS,
   delivery_terms: getSetting('delivery_terms') ?? DEFAULT_DELIVERY_TERMS,
   warranty_terms: getSetting('warranty_terms') ?? DEFAULT_WARRANTY_TERMS,
+  deposit_terms: getSetting('deposit_terms') ?? DEFAULT_DEPOSIT_TERMS,
   director_title: getSetting('director_title') || 'Managing Director',
   director_name: getSetting('director_name') || '',
   shop_logo: getSetting('shop_logo') || '',
@@ -2714,7 +2725,7 @@ app.put(
     ]) {
       if (b[k] !== undefined) setSetting(k, String(b[k]).trim().slice(0, 200));
     }
-    for (const k of ['bank_accounts', 'receipt_terms', 'proforma_terms', 'delivery_terms', 'warranty_terms']) {
+    for (const k of ['bank_accounts', 'receipt_terms', 'proforma_terms', 'delivery_terms', 'warranty_terms', 'deposit_terms']) {
       if (b[k] !== undefined) setSetting(k, String(b[k]).trim().slice(0, 3000));
     }
     if (b.receipt_color !== undefined) {
