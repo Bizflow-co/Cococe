@@ -11,7 +11,10 @@
     "build": "npm run build --prefix client",
     "start": "node --env-file-if-exists=.env server.js",
     "dev": "npm run build && npm run server",
-    "db:to-mysql": "node --env-file-if-exists=.env scripts/sqlite-to-mysql.js"
+    "db:to-mysql": "node --env-file-if-exists=.env scripts/sqlite-to-mysql.js",
+    "tunnel:login": "devtunnel user login",
+    "tunnel:setup": "devtunnel create cococe --allow-anonymous && devtunnel port create cococe -p 3000 --protocol http",
+    "tunnel": "devtunnel host cococe"
   },
   "dependencies": {
     "@vercel/blob": "^2.4.0",

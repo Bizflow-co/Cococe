@@ -41,6 +41,19 @@ The store and the dashboard can be installed on phones and computers. Customers 
   - To clear old caches after changing this file, raise `VERSION` in it.
 - `client/public/icons/` holds the app icons, made from `logo-mark.png`. A larger, sharper logo (at least 512 px) would give sharper icons.
 
+## Opening it from a phone or another computer (Dev Tunnels)
+
+A Dev Tunnel gives the store on this computer a public **https://…devtunnels.ms** address, which
+phones can open and where notifications work. It is up only while `npm run tunnel` runs.
+
+1. Once: `npm run tunnel:login` (sign in with a Microsoft or GitHub account), then `npm run tunnel:setup`.
+   If it says the name `cococe` is taken, change `cococe` in the three `tunnel` scripts of
+   `package.json` to another name and run `npm run tunnel:setup` again.
+2. Each time: `npm start` in one terminal, `npm run tunnel` in a second. Open the
+   `https://cococe-3000….devtunnels.ms` address it prints (the address stays the same).
+3. Anyone with the address can open the store; the dashboard still needs a login.
+   Stop sharing with Ctrl+C in the tunnel terminal.
+
 ## Putting it online
 
 - **[VERCEL.md](VERCEL.md)**: Vercel with a Turso database (the chosen host), custom domain and notifications.
