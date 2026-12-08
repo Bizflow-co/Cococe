@@ -13,6 +13,7 @@ import './cococe.css';
 import './admin-cococe.css';
 import { setupPwa } from './pwa.js';
 import { DialogHost } from './dialog.jsx';
+import './firebase.js';
 
 // The public online store is the front page. The staff/admin dashboard lives at /admin.
 const isDashboard = /^\/admin(\/|$)/.test(location.pathname);
