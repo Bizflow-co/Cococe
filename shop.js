@@ -1265,7 +1265,7 @@ export function registerShopRoutes(app) {
             tax_mode: mode,
             tax_rate: rate,
             tax_amount: tax,
-            template: ['classic', 'modern', 'corporate', 'khali'].includes(b.template)
+            template: ['classic', 'modern', 'corporate', 'khali', 'smarthub'].includes(b.template)
               ? b.template
               : 'classic',
             rfq_ref: (opt(b.rfq_ref) || '').slice(0, 100) || null,
@@ -1284,7 +1284,7 @@ export function registerShopRoutes(app) {
     } catch {}
     const pre =
       c.prefix ||
-      (company === 'modern' ? 'P2' : company === 'corporate' ? 'P3' : company === 'khali' ? 'MC' : 'P4');
+      (company === 'modern' ? 'P2' : company === 'corporate' ? 'P3' : company === 'khali' ? 'MC' : company === 'smarthub' ? 'SH' : 'P5');
     let n = Number(getSetting('pf_seq_' + company, '0')) || 0;
     let number;
     do {
@@ -1305,7 +1305,7 @@ export function registerShopRoutes(app) {
       const q = `%${String(req.query.q || '').trim()}%`;
       // proformas: filter by the selected company book
       const company = withTax
-        ? ['modern', 'corporate', 'khali'].includes(req.query.company)
+        ? ['modern', 'corporate', 'khali', 'smarthub'].includes(req.query.company)
           ? req.query.company
           : 'classic'
         : null;

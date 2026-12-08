@@ -22,14 +22,14 @@ import {
   amount,
   dayMonthYear,
 } from '../components/InvoiceSheet.jsx';
-import { ModernProforma, CorporateProforma } from '../components/ProformaDesigns.jsx';
+import { ModernProforma, CorporateProforma, SmartHubProforma } from '../components/ProformaDesigns.jsx';
 import { CococeProforma, CococeDelivery } from '../components/CococeDocs.jsx';
 import '../proforma-designs.css';
 import { askConfirm, showAlert } from '../dialog.jsx';
 
 // Proforma books: Max Computer plus the companies whose details the admin enters.
 // The key is stored on each proforma (template column) and picks its printed layout.
-const COMPANIES = ['classic', 'modern', 'corporate', 'khali'];
+const COMPANIES = ['classic', 'modern', 'corporate', 'khali', 'smarthub'];
 const companyInfo = (shop, key) =>
   key === 'classic'
     ? {
@@ -42,13 +42,21 @@ const companyInfo = (shop, key) =>
         ...(shop.pf_companies?.[key] || {}),
         name:
           shop.pf_companies?.[key]?.name ||
-          (key === 'modern' ? 'COCOCE LTD' : key === 'corporate' ? 'KIGALI HUB' : 'MAX COMPUTER LTD'),
+          (key === 'modern'
+            ? 'COCOCE LTD'
+            : key === 'corporate'
+              ? 'KIGALI HUB'
+              : key === 'smarthub'
+                ? 'SMART HUB LTD'
+                : 'MAX COMPUTER LTD'),
         sub:
           key === 'modern'
             ? '2nd proforma'
             : key === 'corporate'
               ? '3rd proforma'
-              : '4th proforma',
+              : key === 'smarthub'
+                ? '5th proforma'
+                : '4th proforma',
         ready: Boolean(shop.pf_companies?.[key]?.name),
       };
 const lastCompany = () => {
@@ -464,6 +472,7 @@ function DocSheet({ K, p }) {
   const { shop } = useApp();
   if (K.withTax && p.template === 'modern') return <ModernProforma p={p} />;
   if (K.withTax && p.template === 'corporate') return <CorporateProforma p={p} />;
+  if (K.withTax && p.template === 'smarthub') return <SmartHubProforma p={p} />;
   // COCOCE's own designs: the 1st proforma book and every delivery note
   if (K.withTax && (!p.template || p.template === 'classic')) return <CococeProforma p={p} />;
   if (!K.withTax) return <CococeDelivery p={p} />;
@@ -943,7 +952,9 @@ function CompanyForm({ k, onClose }) {
           ? '2nd proforma · company details'
           : k === 'corporate'
             ? '3rd proforma · company details'
-            : '4th proforma · Max Computer Ltd details'
+            : k === 'smarthub'
+              ? '5th proforma · Smart Hub Ltd details'
+              : '4th proforma · Max Computer Ltd details'
       }
       onClose={onClose}
       wide

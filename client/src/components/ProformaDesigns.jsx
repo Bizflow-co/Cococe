@@ -578,3 +578,139 @@ export function CorporateProforma({ p }) {
     </SheetPreview>
   );
 }
+
+/* ---------------- Smart Hub (5th book) ---------------- */
+
+/** 3389830.508 → "3,389,830.51"; whole amounts without decimals, like the Smart Hub proforma. */
+const shMoney = (n) => {
+  const v = Math.round((Number(n) || 0) * 100) / 100;
+  return v.toLocaleString(
+    'en-US',
+    Number.isInteger(v) ? {} : { minimumFractionDigits: 2, maximumFractionDigits: 2 },
+  );
+};
+
+/**
+ * SMART HUB LTD's own proforma: logo, green centred title, the company's details in green,
+ * a dotted rule, client block, bordered item table with the tax rows under it, square-bullet
+ * conditions, the managing director's signature with the round stamp, green thank-you line.
+ */
+export function SmartHubProforma({ p }) {
+  const { shop } = useApp();
+  const c = shop.pf_companies?.smarthub || {};
+  const cur = c.currency || shop.currency || 'RWF';
+  const rate = Number(p.tax_rate) || 0;
+  const tax = Number(p.tax_amount) || 0;
+  const terms = lines(p.conditions);
+  const banks = lines(c.bank_accounts);
+  const totals =
+    p.tax_mode === 'added'
+      ? [
+          ['TOTAL EXCL. TAX', p.subtotal ?? p.total - tax],
+          [`TAX ${rate}%`, tax],
+          ['TOTAL INCL. TAX', p.total, true],
+        ]
+      : p.tax_mode === 'included'
+        ? [
+            ['TOTAL EXCL. TAX', p.total - tax],
+            [`TAX ${rate}% (INCLUDED)`, tax],
+            ['TOTAL INCL. TAX', p.total, true],
+          ]
+        : [['TOTAL', p.total, true]];
+  return (
+    <SheetPreview>
+      <div className="receipt invoice pd-sh">
+        <header className="pd-sh-head">
+          {c.logo ? (
+            <img className="pd-sh-logo" src={c.logo} alt={c.name || ''} />
+          ) : (
+            <b className="pd-sh-logo-text">{c.name || 'SMART HUB LTD'}</b>
+          )}
+          <h1>PROFORMA INVOICE</h1>
+        </header>
+
+        <div className="pd-sh-co">
+          <div>{c.name || 'SMART HUB LTD'}</div>
+          {c.tin && <div>TIN: {c.tin}</div>}
+          {c.address && <div>Location: {c.address}</div>}
+          {banks.map((b, i) => (
+            <div key={i}>{b}</div>
+          ))}
+          {c.phone && <div>TEL: {c.phone}</div>}
+          {c.email && <div>Email: {c.email}</div>}
+          {c.website && <div>Website: {c.website}</div>}
+        </div>
+        <div className="pd-sh-rule" />
+
+        <div className="pd-sh-client">
+          <div>
+            PROFORMA No: <b>{p.number || '—'}</b>
+          </div>
+          <div>CLIENT NAME: {p.client_name}</div>
+          {p.client_tin && <div>TIN/PHONE: {p.client_tin}</div>}
+          {p.client_phone && <div>TEL: {p.client_phone}</div>}
+          {p.client_location && <div>LOCATION: {p.client_location}</div>}
+          {p.rfq_ref && <div>RFQ REF: {p.rfq_ref}</div>}
+          <div>DATE: {dayMonthYear(p.issued_on)}</div>
+        </div>
+
+        <table className={`pd-sh-table ${p.items.length < 4 ? 'tall' : ''}`}>
+          <thead>
+            <tr>
+              <th className="n">No</th>
+              <th>ITEM DESCRIPTION(S)</th>
+              <th className="q">QUANTITY</th>
+              <th className="m">UNIT PRICE ({cur})</th>
+              <th className="m">TOTAL ({cur})</th>
+            </tr>
+          </thead>
+          <tbody>
+            {p.items.map((i, k) => (
+              <tr key={k}>
+                <td className="n">{k + 1}</td>
+                <td>{i.description}</td>
+                <td className="q">{i.qty}</td>
+                <td className="m">{shMoney(i.unit_price)}</td>
+                <td className="m">{shMoney(i.qty * i.unit_price)}</td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot>
+            {totals.map(([label, value, strong]) => (
+              <tr key={label} className={strong ? 'strong' : ''}>
+                <td colSpan={4}>{label}</td>
+                <td className="m">{shMoney(value)}</td>
+              </tr>
+            ))}
+          </tfoot>
+        </table>
+        {p.note && <div className="pd-sh-note">Note: {p.note}</div>}
+
+        {terms.length > 0 && (
+          <div className="pd-sh-terms">
+            <b>Conditions:</b>
+            <ul>
+              {terms.map((t, i) => (
+                <li key={i}>{t}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        <div className="pd-sh-sign">
+          <div className="pd-sh-sign-title">{c.director_title || 'MANAGING DIRECTOR'}</div>
+          {c.signature ? (
+            <img className="pd-sh-signature" src={c.signature} alt="Signature" />
+          ) : (
+            <div className="pd-sh-signature" />
+          )}
+          {c.director_name && <div className="pd-sh-sign-name">{c.director_name}</div>}
+          {c.stamp && <img className="pd-sh-stamp" src={c.stamp} alt="" />}
+        </div>
+
+        <div className="pd-sh-thanks">Thank you for your business!</div>
+        <div className="pd-sh-powered">{POWERED_BY}</div>
+      </div>
+    </SheetPreview>
+  );
+}

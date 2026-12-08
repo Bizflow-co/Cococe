@@ -33,6 +33,7 @@ import { importSqlite, exportSqlite } from './dbcopy.js';
 import { registerShopRoutes, publicItem, addSerials, parseSerials } from './shop.js';
 import cococeStamp from './seed/cococe-stamp.js';
 import kigaliStamp from './seed/kigali-stamp.js';
+import smarthubBrand from './seed/smarthub-brand.js';
 import {
   sendDigest,
   stockChanged,
@@ -2557,7 +2558,7 @@ const shopInfo = () => ({
 });
 
 /* ---------- extra proforma companies ---------- */
-const PF_COMPANIES = ['modern', 'corporate', 'khali'];
+const PF_COMPANIES = ['modern', 'corporate', 'khali', 'smarthub'];
 const PF_FIELDS = [
   'name',
   'slogan',
@@ -2652,6 +2653,41 @@ if (!getSetting('pf_khali_renamed_maxcomputer')) {
   if (!String(c.prefix ?? '').trim() || c.prefix === 'KN') c.prefix = 'MC';
   setSetting('pf_company_khali', JSON.stringify(c));
   setSetting('pf_khali_renamed_maxcomputer', '1');
+}
+// One-time: the 5th proforma book, SMART HUB LTD, filled from the company's own proforma
+// (green layout). Only empty fields are filled, so later edits on the Proforma page are kept.
+if (!getSetting('pf_smarthub_seeded')) {
+  const c = pfCompany('smarthub');
+  const fill = {
+    name: 'SMART HUB LTD',
+    tin: '156891372',
+    address: 'Makuza plaza Frist floor',
+    phone: '+250 787 495 033 / +250 784 090 335',
+    email: 'Smrathubrwanda@gmail.com',
+    bank_accounts: [
+      'MOMO PAY (smart hub): 111194',
+      'BANK ACCOUNT (BK) RWF: 100276634978',
+      'BANK ACCOUNT (BK) USD: 100276639182',
+      'BPR ACCOUNT RWF: 4494157678',
+    ].join('\n'),
+    director_name: 'KUBWIMANA EVERGISTE',
+    director_title: 'MANAGING DIRECTOR',
+    terms: [
+      '1-day delivery',
+      '6 months of warranty',
+      'Proforma Validity: 1 month',
+      'Payment terms: Bank transfer, cash or Mobile Money transfer',
+      'Give us purchase order requesting the delivery of product(s)',
+      "Warranty doesn't cover the damage",
+    ].join('\n'),
+    prefix: 'SH',
+    currency: 'RWF',
+    ...smarthubBrand,
+  };
+  for (const [k, v] of Object.entries(fill)) if (!String(c[k] ?? '').trim()) c[k] = v;
+  if (c.logo === smarthubBrand.logo) c.logo_has_text = true; // the logo already shows "SMART HUB"
+  setSetting('pf_company_smarthub', JSON.stringify(c));
+  setSetting('pf_smarthub_seeded', '1');
 }
 app.put(
   '/api/proforma-companies/:key',
