@@ -370,22 +370,4 @@ export function registerPushRoutes(app) {
       res.json({ ok: true });
     }),
   );
-
-  // Send a test notification to my own devices.
-  app.post(
-    '/api/push/test',
-    requireAuth,
-    wrap(async (req, res) => {
-      if (!pushConfigured()) throw new Error('Push is not set up on the server (FIREBASE_SERVICE_ACCOUNT).');
-      const tokens = db.prepare('SELECT token FROM push_tokens WHERE user_id = ?').all(req.user.id);
-      if (!tokens.length) throw new Error('Notifications are not turned on on any of your devices.');
-      const data = { title: 'COCOCE', body: 'Notifications work on this device ✔', url: '/admin', tag: 'test' };
-      let error = '';
-      const ok = (
-        await Promise.all(tokens.map((t) => sendTo(t.token, data).catch((e) => ((error = e.message), false))))
-      ).filter(Boolean);
-      if (!ok.length) throw new Error(error || 'Could not send. Turn notifications off and on again on this device.');
-      res.json({ sent: ok.length });
-    }),
-  );
 }

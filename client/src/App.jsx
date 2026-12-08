@@ -173,18 +173,6 @@ function PushNotifications({ toast }) {
         className="side-link"
         disabled={busy}
         onClick={run(async () => {
-          await api('/push/test', { method: 'POST' });
-          toast('Test notification sent');
-        })}
-      >
-        <BellRing />
-        Send test notification
-      </button>
-      <button
-        type="button"
-        className="side-link"
-        disabled={busy}
-        onClick={run(async () => {
           await turnOffPush();
           setOn(false);
           toast('Notifications are off for this device');
