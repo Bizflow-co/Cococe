@@ -50,7 +50,7 @@ phones can open and where notifications work. It is up only while `npm run tunne
    If it says the name `cococe` is taken, change `cococe` in the three `tunnel` scripts of
    `package.json` to another name and run `npm run tunnel:setup` again.
 2. Each time: `npm start` in one terminal, `npm run tunnel` in a second. Open the
-   `https://cococe-3000….devtunnels.ms` address it prints (the address stays the same).
+   address it prints that ends in `-3000.….devtunnels.ms` (it stays the same while the tunnel exists; a tunnel unused for 30 days is deleted).
 3. Anyone with the address can open the store; the dashboard still needs a login.
    Stop sharing with Ctrl+C in the tunnel terminal.
 
