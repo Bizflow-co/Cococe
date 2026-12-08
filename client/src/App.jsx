@@ -137,21 +137,34 @@ function PushNotifications({ toast }) {
       setBusy(false);
     }
   };
+  const settingsButton = (
+    <>
+      <button type="button" className="side-link" onClick={() => setSettings(true)}>
+        <SlidersHorizontal />
+        Notification settings
+      </button>
+      {/* rendered on the page body, so the window is above the dashboard, not inside the sidebar */}
+      {settings && createPortal(<PushSettings toast={toast} onClose={() => setSettings(false)} />, document.body)}
+    </>
+  );
   if (!on)
     return (
-      <button
-        type="button"
-        className="side-link"
-        disabled={busy}
-        onClick={run(async () => {
-          await turnOnPush();
-          setOn(true);
-          toast('Notifications are on for this device');
-        })}
-      >
-        <BellRing />
-        Turn on notifications
-      </button>
+      <>
+        <button
+          type="button"
+          className="side-link"
+          disabled={busy}
+          onClick={run(async () => {
+            await turnOnPush();
+            setOn(true);
+            toast('Notifications are on for this device');
+          })}
+        >
+          <BellRing />
+          Turn on notifications
+        </button>
+        {settingsButton}
+      </>
     );
   return (
     <>
@@ -180,12 +193,7 @@ function PushNotifications({ toast }) {
         <BellOff />
         Turn off notifications
       </button>
-      <button type="button" className="side-link" onClick={() => setSettings(true)}>
-        <SlidersHorizontal />
-        Notification settings
-      </button>
-      {/* rendered on the page body, so the window is above the dashboard, not inside the sidebar */}
-      {settings && createPortal(<PushSettings toast={toast} onClose={() => setSettings(false)} />, document.body)}
+      {settingsButton}
     </>
   );
 }
