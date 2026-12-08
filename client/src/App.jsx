@@ -53,12 +53,19 @@ import { usePush, turnOnPush, turnOffPush } from './push.js';
 /** Which kinds of notification I get (only the kinds my role and permissions allow are listed). */
 function PushSettings({ toast, onClose }) {
   const [kinds, setKinds] = useState(null);
+  const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   useEffect(() => {
     api('/push/prefs')
       .then(setKinds)
-      .catch((e) => toast(e.message));
-  }, [toast]);
+      .catch((e) =>
+        setError(
+          /404|not found/i.test(e.message)
+            ? 'The server is an older version: restart it (Ctrl+C, then npm start) and try again.'
+            : e.message,
+        ),
+      );
+  }, []);
   const set = (key, on) => setKinds((ks) => ks.map((k) => (k.key === key ? { ...k, on } : k)));
   const save = async () => {
     setSaving(true);
@@ -75,7 +82,14 @@ function PushSettings({ toast, onClose }) {
   return (
     <Modal title="Notification settings" onClose={onClose}>
       <p className="muted">Choose what you get notified about, on all your devices.</p>
-      {!kinds ? (
+      {error ? (
+        <>
+          <p className="error">{error}</p>
+          <div className="row end">
+            <button type="button" onClick={onClose}>Close</button>
+          </div>
+        </>
+      ) : !kinds ? (
         <p className="muted">Loading…</p>
       ) : (
         <>
