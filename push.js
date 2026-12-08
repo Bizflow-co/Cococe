@@ -3,16 +3,16 @@
  *
  * - A staff member taps "Turn on notifications" in the dashboard; the browser gives a device
  *   token, which is saved here (push_tokens) for that user.
- * - When something happens (a new online order, a new order with deposit from the store),
- *   pushToStaff() sends a notification to every device of every active user who may see that
- *   part of the dashboard (same permissions as the sidebar).
+ * - Every activity written to the activity log (a sale, a stock change, an online order, a login …)
+ *   becomes a notification: admins get all of them; staff get the ones of the parts of the
+ *   dashboard their permissions open (activityModule() below). Nobody is told about their own action.
  * - Sending needs FIREBASE_SERVICE_ACCOUNT on the server: the JSON key from Firebase console →
  *   Project settings → Service accounts → Generate new private key (the whole JSON, or it in
  *   base64). It is a secret: only in .env / the host's settings, never in the code.
  *   Without it nothing is sent and the app works as before.
  */
 import { createSign } from 'node:crypto';
-import { db } from './db.js';
+import { db, onActivity } from './db.js';
 import { wrap } from './util.js';
 import { can, publicUser, requireAuth } from './auth.js';
 
@@ -81,11 +81,12 @@ async function sendTo(token, data) {
 }
 
 /**
- * Notifies every active user allowed to view `module` (e.g. 'orders', 'deposits').
+ * Notifies every active user allowed to view `module` (e.g. 'sales'); module null = admins only.
+ * `except` is the user id who did it (not told about their own action).
  * Never throws and gives up after 5 seconds, so a slow or broken push never stops a sale or an order.
  * `url` is the dashboard page opened when the notification is tapped.
  */
-export async function pushToStaff(module, { title, body = '', url = '/admin', tag } = {}) {
+export async function pushToStaff(module, { title, body = '', url = '/admin', tag, except } = {}) {
   if (!pushConfigured()) return 0;
   try {
     const rows = db
@@ -93,7 +94,10 @@ export async function pushToStaff(module, { title, body = '', url = '/admin', ta
         `SELECT t.token, u.* FROM push_tokens t JOIN users u ON u.id = t.user_id WHERE u.status = 'active'`,
       )
       .all();
-    const tokens = rows.filter((r) => can(publicUser(r), module)).map((r) => r.token);
+    const tokens = rows
+      .filter((r) => r.id !== except)
+      .filter((r) => r.role === 'admin' || (module && can(publicUser(r), module)))
+      .map((r) => r.token);
     if (!tokens.length) return 0;
     const data = { title: String(title).slice(0, 120), body: String(body).slice(0, 300), url, tag: tag || module };
     const sent = Promise.all(
@@ -107,6 +111,52 @@ export async function pushToStaff(module, { title, body = '', url = '/admin', ta
     return 0;
   }
 }
+
+/*
+ * Which part of the dashboard (permission module) an activity belongs to, from its text in the
+ * activity log. Staff with view access to that module are notified; null = admins only
+ * (logins, staff accounts, settings, backups, cash book, the admin's personal records).
+ * The first matching rule wins.
+ */
+const ACTIVITY_RULES = [
+  [/personal|logged in|password|profile|staff account|admin account|signed up|settings|features|backup|payment methods|company details|cash book|money/i, null],
+  [/repair|sign-?off|signed off/i, 'repairs'],
+  [/installation|workshop/i, 'installations'],
+  [/order with deposit|order from the store|^(updated|deleted) order$|order (payment|refund)/i, 'deposits'],
+  [/online order|payment reference|request/i, 'orders'],
+  [/storefront|store pages|featured/i, 'storefront'],
+  [/installment/i, 'installments'],
+  [/warranty/i, 'warranty'],
+  [/trade-?in/i, 'tradeins'],
+  [/proforma/i, 'proformas'],
+  [/delivery/i, 'deliveries'],
+  [/sale/i, 'sales'],
+  [/customer/i, 'customers'],
+  [/stock|product|brand|categor|serial/i, 'stock'],
+  [/supplier|purchase/i, 'suppliers'],
+  [/expense|payroll/i, 'expenses'],
+  [/loan/i, 'loans'],
+  [/credit/i, 'credits'],
+];
+export function activityModule(action) {
+  const rule = ACTIVITY_RULES.find(([re]) => re.test(action));
+  return rule ? rule[1] : null;
+}
+
+// On Vercel the function may stop once the answer is sent: ask it to finish sending first.
+const keepAlive = (p) => globalThis[Symbol.for('@vercel/request-context')]?.get?.()?.waitUntil?.(p);
+
+onActivity((a) => {
+  if (!pushConfigured()) return;
+  const who = a.user_name && a.user_name !== 'system' ? ` — by ${a.user_name}` : '';
+  const p = pushToStaff(activityModule(a.action), {
+    title: a.action,
+    body: `${a.details || ''}${who}`.replace(/^ — /, '').slice(0, 300),
+    except: a.user_id,
+    tag: `act-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+  });
+  keepAlive(p);
+});
 
 export function registerPushRoutes(app) {
   // Is sending set up on the server? (the dashboard hides the button when not)

@@ -927,6 +927,10 @@ export function recordMovement(item, change, reason, user) {
   );
 }
 
+// Code that wants to hear about every new activity (push notifications, see push.js).
+const activityListeners = [];
+export const onActivity = (fn) => activityListeners.push(fn);
+
 export function logActivity(user, action, details = '') {
   db.prepare('INSERT INTO activity (user_id, user_name, action, details) VALUES (?, ?, ?, ?)').run(
     user?.id ?? null,
@@ -934,6 +938,13 @@ export function logActivity(user, action, details = '') {
     action,
     details,
   );
+  for (const fn of activityListeners) {
+    try {
+      fn({ user_id: user?.id ?? null, user_name: user?.name ?? 'system', action, details });
+    } catch (e) {
+      console.error('[activity listener]', e.message);
+    }
+  }
 }
 
 export function getSetting(key, fallback = null) {

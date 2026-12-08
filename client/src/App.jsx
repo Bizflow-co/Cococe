@@ -550,7 +550,6 @@ export default function App() {
   );
 
   async function logout() {
-    await turnOffPush(); // this device stops getting the shop's alerts
     await api('/auth/logout', { method: 'POST' }).catch(() => {});
     setMe(null);
   }

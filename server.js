@@ -64,7 +64,7 @@ import {
   openRequestCount,
 } from './customers.js';
 import { registerRepairRoutes } from './repairs.js';
-import { registerPushRoutes, pushToStaff } from './push.js';
+import { registerPushRoutes } from './push.js';
 import {
   hashPassword,
   verifyPassword,
@@ -591,12 +591,6 @@ app.post(
       `Thank you! We received your order ${orderNo} (${shopInfo().currency || ''} ${total}). Follow the link to pay, track it, or ask to cancel.`,
     );
     notifyNewOrder({ ...o, payment_label: PAY_LABEL[o.payment_method] }, shopInfo().currency);
-    await pushToStaff('orders', {
-      title: `New online order ${orderNo}`,
-      body: `${name} · ${shopInfo().currency || ''} ${total}`.trim(),
-      url: '/admin',
-      tag: orderNo,
-    });
     res.status(201).json({ ...publicOrder(o), token });
   }),
 );
