@@ -207,7 +207,7 @@
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(120px, 100%), 1fr));
   gap: 0;
   counter-reset: s;
 }
@@ -881,7 +881,7 @@
 .st-auth-card {
   width: min(920px, 100%);
   display: grid;
-  grid-template-columns: 1fr 1.1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
   background: #fff;
   border: 1px solid var(--line);
   border-radius: 22px;

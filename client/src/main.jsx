@@ -11,13 +11,16 @@ import './brand.css';
 import './documents.css';
 import './cococe.css';
 import './admin-cococe.css';
+import './responsive.css';
 import { setupPwa } from './pwa.js';
 import { DialogHost } from './dialog.jsx';
+import { setupResponsiveTables } from './responsiveTables.js';
 import './firebase.js';
 
 // The public online store is the front page. The staff/admin dashboard lives at /admin.
 const isDashboard = /^\/admin(\/|$)/.test(location.pathname);
 setupPwa(isDashboard);
+setupResponsiveTables();
 
 createRoot(document.getElementById('root')).render(
   <React.StrictMode>

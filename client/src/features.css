@@ -455,7 +455,7 @@
 /* staff form: type cards + per-section access */
 .staff-types {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr));
   gap: 10px;
   margin-bottom: 12px;
 }
@@ -496,7 +496,7 @@
 }
 .perm-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
   gap: 6px 18px;
 }
 .perm-row {

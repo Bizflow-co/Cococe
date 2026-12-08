@@ -1107,7 +1107,7 @@
 
 .st-circles {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(130px, 100%), 1fr));
   gap: 12px;
 }
 .st-circle {
@@ -1978,7 +1978,7 @@
   margin: 0 0 20px;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr));
   gap: 10px 24px;
 }
 .st-speclist li {
@@ -1995,7 +1995,7 @@
 .st-specs {
   margin: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
   column-gap: 40px;
 }
 .st-specs div {
@@ -2037,7 +2037,7 @@
 }
 .st-field-row {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
   gap: 10px;
 }
 .st-note {
@@ -2719,7 +2719,7 @@ img.st-catbanner-ico {
 /* Shop by brand */
 .st-brands {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(190px, 100%), 1fr));
   gap: 14px;
 }
 .st-brand {

@@ -1,0 +1,198 @@
+/*
+ * Phones and small tablets: fixes that apply across the whole app.
+ * Loaded last (main.jsx), so these rules win over the page styles on small screens only.
+ */
+
+/* ---------- tables become cards when they do not fit (responsiveTables.js adds .rt-stack) ---------- */
+.table-wrap:has(> table.rt-stack) {
+  overflow-x: visible;
+}
+.table-wrap table.rt-stack,
+.table-wrap table.rt-stack tbody,
+.table-wrap table.rt-stack tfoot,
+.table-wrap table.rt-stack tr {
+  display: block;
+  width: 100%;
+}
+.table-wrap table.rt-stack thead {
+  display: none;
+}
+.table-wrap table.rt-stack tr {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+}
+.table-wrap table.rt-stack tbody tr:last-child {
+  border-bottom: 0;
+}
+.table-wrap table.rt-stack tfoot tr {
+  border-top: 2px solid var(--border);
+  border-bottom: 0;
+}
+.table-wrap table.rt-stack td {
+  display: block;
+  position: relative;
+  min-height: 22px;
+  padding: 4px 0 4px min(40%, 220px);
+  border: 0;
+  text-align: right;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  max-width: none !important;
+  width: auto !important;
+}
+.table-wrap table.rt-stack td::before {
+  content: attr(data-label);
+  position: absolute;
+  left: 0;
+  top: 5px;
+  width: min(38%, 210px);
+  padding-right: 8px;
+  text-align: left;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  line-height: 1.4;
+}
+/* cells without a column title (pictures, buttons, a whole-row message) use the full width */
+.table-wrap table.rt-stack td[data-label=''] {
+  padding-left: 0;
+}
+.table-wrap table.rt-stack td[data-label='']::before {
+  display: none;
+}
+.table-wrap table.rt-stack td.empty,
+.table-wrap table.rt-stack td[colspan] {
+  padding: 14px 0;
+  text-align: center;
+}
+.table-wrap table.rt-stack td.actions,
+.table-wrap table.rt-stack td.actions[data-label=''] {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  padding-top: 8px;
+}
+.table-wrap table.rt-stack td.actions button {
+  margin-left: 0;
+}
+.table-wrap table.rt-stack td .sub {
+  white-space: normal;
+}
+.table-wrap table.rt-stack td input,
+.table-wrap table.rt-stack td select {
+  max-width: 100%;
+}
+.table-wrap table.rt-stack td .perm {
+  display: inline-block;
+  margin: 2px 0 2px 4px;
+}
+
+/* ---------- forms: nothing wider than its card ---------- */
+@media (max-width: 640px) {
+  input,
+  select,
+  textarea {
+    max-width: 100%;
+    min-width: 0;
+  }
+  input[type='file'] {
+    width: 100%;
+    font-size: 13px;
+  }
+  .card,
+  .modal {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .modal {
+    width: calc(100vw - 24px);
+    max-height: calc(100dvh - 24px);
+    overflow-y: auto;
+  }
+}
+
+/* ---------- dashboard: recent orders with deposit ---------- */
+@media (max-width: 600px) {
+  .dep-recent button {
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr) auto;
+    grid-template-areas:
+      'img text amt'
+      'img text badge';
+    align-items: center;
+    column-gap: 10px;
+    row-gap: 2px;
+  }
+  .dep-recent button > img,
+  .dep-recent button > .dep-noimg {
+    grid-area: img;
+  }
+  .dep-recent-text {
+    grid-area: text;
+  }
+  .dep-recent-text b {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .dep-recent-amt {
+    grid-area: amt;
+  }
+  .dep-recent button > :last-child {
+    grid-area: badge;
+    justify-self: end;
+  }
+}
+
+/* ---------- grids: a long field never pushes its column wider than the card ---------- */
+.grid2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.grid2 > *,
+.grid2 label {
+  min-width: 0;
+}
+@media (max-width: 600px) {
+  .grid2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ---------- table cards: an empty cell takes no line ---------- */
+.table-wrap table.rt-stack td:empty {
+  display: none;
+}
+
+/* ---------- store: product card prices never run into the + button on small phones ---------- */
+@media (max-width: 480px) {
+  .cc-card-foot .cc-price b {
+    font-size: clamp(12.5px, 3.6vw, 15px);
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .cc-card-foot .cc-add {
+    flex: none;
+  }
+}
+
+/* ---------- wide screens: a table shown as cards puts the cards side by side ---------- */
+@media (min-width: 900px) {
+  .table-wrap table.rt-stack tbody {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(360px, 100%), 1fr));
+    gap: 10px;
+    padding: 10px;
+  }
+  .table-wrap table.rt-stack tbody tr,
+  .table-wrap table.rt-stack tbody tr:last-child {
+    border: 1px solid var(--border);
+    border-radius: 12px;
+  }
+  .table-wrap table.rt-stack tbody tr:has(> td[colspan]) {
+    grid-column: 1 / -1;
+    border: 0;
+  }
+}

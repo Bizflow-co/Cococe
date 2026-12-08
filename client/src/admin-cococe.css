@@ -135,7 +135,7 @@
 .badge.d_cancelled { background: #f4f4f5; color: #7a7a80; text-decoration: line-through; }
 .dep-stats {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr));
   gap: 12px;
   margin-bottom: 16px;
 }
@@ -261,7 +261,7 @@
 /* Notification settings (sidebar → Notification settings) */
 .push-kinds {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr));
   gap: 6px 16px;
   margin: 12px 0 8px;
 }
