@@ -7,6 +7,7 @@ import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { db, getSetting, logActivity, today, transaction } from './db.js';
 import { wrap, num, required, opt, round2 } from './util.js';
 import { can, perm } from './auth.js';
+import { pushToStaff } from './push.js';
 
 export const DEPOSIT_STATUSES = ['pending', 'open', 'ready', 'collected', 'cancelled'];
 
@@ -209,7 +210,7 @@ export function registerDepositStoreRoutes(app) {
 
   app.post(
     '/api/store/deposits',
-    wrap((req, res) => {
+    wrap(async (req, res) => {
       if (limited(`dep:${req.ip}`, 6, 3600000))
         return res.status(429).json({ error: 'Too many orders from this connection. Try again later.' });
       const b = req.body || {};
@@ -252,6 +253,12 @@ export function registerDepositStoreRoutes(app) {
       });
       const o = getOrder(id);
       logActivity({ name: `${name} (storefront)` }, 'New order from the store', `${o.number}: ${productLabel(o).slice(0, 80)}`);
+      await pushToStaff('deposits', {
+        title: `New order with deposit ${o.number}`,
+        body: `${name} · ${productLabel(o).slice(0, 80)}`,
+        url: '/admin',
+        tag: o.number,
+      });
       res.status(201).json({ number: o.number, token });
     }),
   );

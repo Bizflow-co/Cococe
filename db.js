@@ -579,6 +579,15 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS idx_deposit_payments_order ON deposit_payments(order_id);
   CREATE INDEX IF NOT EXISTS idx_deposit_payments_day ON deposit_payments(paid_on);
 `);
+// Devices that get push notifications (Firebase Cloud Messaging), one row per browser/phone.
+db.exec(`
+  CREATE TABLE IF NOT EXISTS push_tokens (
+    token      TEXT PRIMARY KEY,
+    user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at TEXT DEFAULT (datetime('now','localtime'))
+  );
+  CREATE INDEX IF NOT EXISTS idx_push_tokens_user ON push_tokens(user_id);
+`);
 // the product: one from stock (item_id), or a name typed in for something not in stock
 addColumn('deposit_orders', 'item_id', 'INTEGER');
 addColumn('deposit_orders', 'product_name', 'TEXT');

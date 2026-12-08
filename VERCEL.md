@@ -28,6 +28,8 @@ built React app (`client/dist`). A Vercel function has **no lasting disk**, so t
 | `TRUST_PROXY` | `1` |
 | `CRON_SECRET` | any long random text (protects `/api/cron/daily`) |
 | `SMTP_*` | only if e-mails are used (same values as the local `.env`) |
+| `VITE_FIREBASE_*` | Firebase web app settings, incl. `VITE_FIREBASE_VAPID_KEY` (see `client/.env.example`) |
+| `FIREBASE_SERVICE_ACCOUNT` | the Firebase service account JSON key, for push notifications (secret) |
 
 4. **Storage → Create → Blob** and connect it to the project (adds `BLOB_READ_WRITE_TOKEN`).
 5. **Deploy.** The site will be at `https://<project>.vercel.app`; a custom domain can be added under Settings → Domains.

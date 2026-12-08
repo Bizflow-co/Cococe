@@ -107,3 +107,39 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(cacheFirst(req, SHELL, 40));
   }
 });
+
+/*
+ * Push notifications (Firebase Cloud Messaging, see push.js on the server and src/push.js).
+ * The server sends data only ({ title, body, url, tag }); this worker shows the notification,
+ * and tapping it opens (or focuses) the dashboard.
+ */
+self.addEventListener('push', (event) => {
+  let msg = {};
+  try {
+    msg = event.data?.json() || {};
+  } catch {
+    msg = { data: { body: event.data?.text() } };
+  }
+  const d = msg.data || msg.notification || {};
+  event.waitUntil(
+    self.registration.showNotification(d.title || 'COCOCE', {
+      body: d.body || '',
+      icon: '/icons/icon-192.png',
+      badge: '/icons/icon-192.png',
+      tag: d.tag || undefined,
+      data: { url: d.url || '/admin' },
+    }),
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const url = new URL(event.notification.data?.url || '/admin', self.location.origin).href;
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+      const open = list.find((c) => c.url.startsWith(self.location.origin + '/admin'));
+      if (open) return open.focus();
+      return self.clients.openWindow(url);
+    }),
+  );
+});

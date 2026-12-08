@@ -40,10 +40,75 @@ import {
   BadgeCheck,
   MonitorDown,
   Banknote,
+  BellRing,
+  BellOff,
 } from 'lucide-react';
 import StorefrontAdmin from './pages/StorefrontAdmin.jsx';
 import { useInstall } from './pwa.js';
 import { useIdleLogout } from './idle.js';
+import { usePush, turnOnPush, turnOffPush } from './push.js';
+
+/** Sidebar: push notifications on this device (new online orders, new orders with deposit). */
+function PushNotifications({ toast }) {
+  const { ready, on, setOn } = usePush();
+  const [busy, setBusy] = useState(false);
+  if (!ready) return null;
+  const run = (fn) => async () => {
+    setBusy(true);
+    try {
+      await fn();
+    } catch (e) {
+      toast(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  if (!on)
+    return (
+      <button
+        type="button"
+        className="side-link"
+        disabled={busy}
+        onClick={run(async () => {
+          await turnOnPush();
+          setOn(true);
+          toast('Notifications are on for this device');
+        })}
+      >
+        <BellRing />
+        Turn on notifications
+      </button>
+    );
+  return (
+    <>
+      <button
+        type="button"
+        className="side-link"
+        disabled={busy}
+        onClick={run(async () => {
+          await api('/push/test', { method: 'POST' });
+          toast('Test notification sent');
+        })}
+      >
+        <BellRing />
+        Send test notification
+      </button>
+      <button
+        type="button"
+        className="side-link"
+        disabled={busy}
+        onClick={run(async () => {
+          await turnOffPush();
+          setOn(false);
+          toast('Notifications are off for this device');
+        })}
+      >
+        <BellOff />
+        Turn off notifications
+      </button>
+    </>
+  );
+}
 
 /** Sidebar link: install the dashboard as its own app ("COCOCE Admin"). */
 function InstallAdminApp({ toast }) {
@@ -485,6 +550,7 @@ export default function App() {
   );
 
   async function logout() {
+    await turnOffPush(); // this device stops getting the shop's alerts
     await api('/auth/logout', { method: 'POST' }).catch(() => {});
     setMe(null);
   }
@@ -676,6 +742,7 @@ export default function App() {
             </a>
           )}
           <InstallAdminApp toast={toast} />
+          <PushNotifications toast={toast} />
           {ws === 'personal' && (
             <div className="side-panel lock-note">
               <Lock />
