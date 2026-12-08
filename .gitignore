@@ -6,3 +6,5 @@ data/
 # Deployment keys (never commit)
 .env.*
 !.env.example
+.vercel
+.env*
