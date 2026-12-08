@@ -36,7 +36,7 @@ const companyInfo = (shop, key) =>
   key === 'classic'
     ? {
         name: shop.shop_name || 'Max Computer Ltd',
-        logo: shop.shop_logo,
+        logo: shop.shop_logo || '/cococe-mark.png', // COCOCE's round mark when no shop logo is uploaded
         sub: '1st proforma',
         ready: true,
       }
