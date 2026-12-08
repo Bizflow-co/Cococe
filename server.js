@@ -1803,17 +1803,38 @@ function claimOrder(o, from, to, extra = '') {
   orderStatusChanged(o, to); // tracking step + tells the customer
 }
 
-// Delete an online order. A paid or ready order holds stock, so it is cancelled first (stock back).
+// Delete an online order. A paid or ready order holds stock: staff cancel it first; the admin may delete it directly (stock back).
 app.delete(
   '/api/online-orders/:id',
   perm('orders', 'edit'),
-  wrap((req, res) => {
+  wrap(async (req, res) => {
     const o = getOrder(req.params.id);
     if (!o) return res.json({ ok: true });
-    if (o.stock_taken && !['completed', 'cancelled'].includes(o.status))
+    const holding = o.stock_taken && !['completed', 'cancelled'].includes(o.status);
+    if (holding && req.user.role !== 'admin')
       throw new Error(`${o.order_no} is holding stock. Cancel it first, then delete it.`);
-    db.prepare('DELETE FROM online_orders WHERE id = ?').run(o.id);
-    logActivity(req.user, 'Deleted online order', `${o.order_no} (${o.customer_name})`);
+    // admin: an order still holding stock puts it back on the shelf as it goes
+    const changed = [];
+    transaction(() => {
+      if (holding)
+        for (const i of JSON.parse(o.items)) {
+          const before = db.prepare('SELECT * FROM stock WHERE id = ?').get(i.id);
+          if (!before) continue;
+          db.prepare(
+            "UPDATE stock SET quantity = quantity + ?, updated_at = datetime('now') WHERE id = ?",
+          ).run(i.qty, i.id);
+          const after = db.prepare('SELECT * FROM stock WHERE id = ?').get(i.id);
+          recordMovement(after, i.qty, `Online order ${o.order_no} deleted`, req.user);
+          changed.push([before, after]);
+        }
+      db.prepare('DELETE FROM online_orders WHERE id = ?').run(o.id);
+    });
+    for (const [before, after] of changed) await stockChanged(before, after);
+    logActivity(
+      req.user,
+      'Deleted online order',
+      `${o.order_no} (${o.customer_name})${holding ? ' · stock returned' : ''}`,
+    );
     res.json({ ok: true });
   }),
 );
@@ -3034,6 +3055,20 @@ app.delete(
 app.get('/api/activity', perm('activity', 'view'), (req, res) => {
   const limit = Math.min(Number(req.query.limit) || 200, 1000);
   res.json(db.prepare('SELECT * FROM activity ORDER BY id DESC LIMIT ?').all(limit));
+});
+
+// Admin: delete one activity entry, or clear the log (everything, or only entries before a day).
+app.delete('/api/activity/:id', requireAdmin, (req, res) => {
+  db.prepare('DELETE FROM activity WHERE id = ?').run(req.params.id);
+  res.json({ ok: true });
+});
+app.delete('/api/activity', requireAdmin, (req, res) => {
+  const before = /^\d{4}-\d{2}-\d{2}$/.test(req.query.before || '') ? req.query.before : null;
+  const r = before
+    ? db.prepare('DELETE FROM activity WHERE at < ?').run(before)
+    : db.prepare('DELETE FROM activity').run();
+  logActivity(req.user, 'Cleared activity log', before ? `entries before ${before}` : 'all entries');
+  res.json({ ok: true, deleted: r.changes });
 });
 
 /* ---- admin notifications: what staff did (the admin's own actions are not included) ---- */

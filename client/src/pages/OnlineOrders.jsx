@@ -103,7 +103,12 @@ function OrdersList({ initialQuery, onRequests }) {
   const [noteFor, setNoteFor] = useState(null);
 
   async function removeOrder(o) {
-    if (!await askConfirm(`Delete order ${o.order_no} from ${o.customer_name}? This can't be undone.`))
+    const holding = o.stock_taken && !['completed', 'cancelled'].includes(o.status);
+    if (
+      !(await askConfirm(
+        `Delete order ${o.order_no} from ${o.customer_name}?${holding ? ' The stock it is holding goes back on the shelf.' : ''} This can't be undone.`,
+      ))
+    )
       return;
     try {
       await api('/online-orders/' + o.id, { method: 'DELETE' });
@@ -328,7 +333,7 @@ function OrdersList({ initialQuery, onRequests }) {
                       <Pencil />
                     </button>
                   )}
-                  {edit && canDelete(me) && ['new', 'completed', 'cancelled'].includes(o.status) && (
+                  {edit && canDelete(me) && (isAdmin(me) || ['new', 'completed', 'cancelled'].includes(o.status)) && (
                     <button className="small danger" title="Delete" onClick={() => removeOrder(o)}>
                       <Trash2 />
                     </button>

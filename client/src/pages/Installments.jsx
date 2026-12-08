@@ -303,7 +303,20 @@ const addDays = (d, n) => {
 };
 
 function InstallmentView({ id, tab: startTab, edit, onClose, onChanged, onEdit }) {
-  const { money, toast, shop } = useApp();
+  const { me, money, toast, shop } = useApp();
+  const mayDelete = edit && canDelete(me);
+  async function removePayment(x) {
+    if (!(await askConfirm(`Delete the payment of ${money(x.amount)} from ${dayMonthYear(x.paid_on)}? The balance goes back up.`)))
+      return;
+    try {
+      await api('/payments/' + x.id, { method: 'DELETE' });
+      toast('Payment deleted');
+      await load();
+      onChanged();
+    } catch (e) {
+      showAlert(e.message);
+    }
+  }
   const [p, setP] = useState(null);
   const [tab, setTab] = useState(startTab);
   const [paying, setPaying] = useState(false);
@@ -421,6 +434,7 @@ function InstallmentView({ id, tab: startTab, edit, onClose, onChanged, onEdit }
                   <th className="num">Amount</th>
                   <th>Method / note</th>
                   <th>Recorded by</th>
+                  {mayDelete && <th />}
                 </tr>
               </thead>
               <tbody>
@@ -430,6 +444,7 @@ function InstallmentView({ id, tab: startTab, edit, onClose, onChanged, onEdit }
                     <td className="num">{money(p.deposit)}</td>
                     <td>Deposit · {p.deposit_method}</td>
                     <td>{p.sale?.user_name}</td>
+                    {mayDelete && <td />}
                   </tr>
                 )}
                 {p.payments.map((x) => (
@@ -438,9 +453,16 @@ function InstallmentView({ id, tab: startTab, edit, onClose, onChanged, onEdit }
                     <td className="num">{money(x.amount)}</td>
                     <td>{x.note}</td>
                     <td>{x.user_name}</td>
+                    {mayDelete && (
+                      <td className="actions">
+                        <button className="small danger" title="Delete payment" onClick={() => removePayment(x)}>
+                          <Trash2 />
+                        </button>
+                      </td>
+                    )}
                   </tr>
                 ))}
-                {!p.deposit && !p.payments.length && <Empty cols={4}>No payments yet.</Empty>}
+                {!p.deposit && !p.payments.length && <Empty cols={mayDelete ? 5 : 4}>No payments yet.</Empty>}
               </tbody>
             </table>
           </div>
