@@ -43,7 +43,7 @@ The store and the dashboard can be installed on phones and computers. Customers 
 
 ## Putting it online
 
-- **[DEPLOY.md](DEPLOY.md)**: your own free Oracle Cloud server (Always Free), HTTPS and daily backups.
+- **[VERCEL.md](VERCEL.md)**: Vercel with a Turso database (the chosen host), custom domain and notifications.
 - **[RENDER.md](RENDER.md)**: Render (paid with a disk, or free with a Turso database), Google sign-in, chat assistant and WhatsApp codes.
 
 ## Accounts and access
