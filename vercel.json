@@ -10,6 +10,20 @@
       "includeFiles": "{client/dist/**,node_modules/libsql/**,node_modules/@libsql/**}"
     }
   },
-  "rewrites": [{ "source": "/(.*)", "destination": "/api/index" }],
-  "crons": [{ "path": "/api/cron/daily", "schedule": "0 5 * * *" }]
+  "rewrites": [
+    {
+      "source": "/(.*)",
+      "destination": "/api/index"
+    }
+  ],
+  "crons": [
+    {
+      "path": "/api/cron/daily",
+      "schedule": "0 5 * * *"
+    },
+    {
+      "path": "/api/cron/evening",
+      "schedule": "0 17 * * *"
+    }
+  ]
 }

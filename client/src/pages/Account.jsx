@@ -1220,7 +1220,7 @@ function Notifications({ reloadMe }) {
                 {n.order_no && (
                   <>
                     {' · '}
-                    <Link to={`/order/${n.order_no}`}>{n.order_no}</Link>
+                    <Link to={`/${/^DS-/.test(n.order_no) ? 'deposit' : 'order'}/${n.order_no}`}>{n.order_no}</Link>
                   </>
                 )}
               </small>

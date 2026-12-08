@@ -1,5 +1,6 @@
 import nodemailer from 'nodemailer';
 import { db, getSetting, setSetting, listDebts, stockStatus, today } from './db.js';
+import { pushToStaff, dashboardLink } from './push.js';
 
 const env = process.env;
 
@@ -206,6 +207,12 @@ export async function stockChanged(before, after) {
   const now = stockStatus(after);
   if (now === 'ok' || now === was) return;
   const label = now === 'out' ? 'OUT OF STOCK' : 'running LOW';
+  await pushToStaff('lowstock', {
+    title: `${after.name} is ${now === 'out' ? 'out of stock' : 'running low'}`,
+    body: `${after.quantity} ${after.unit || ''} left (low level ${after.low_threshold})`,
+    url: dashboardLink('stock', after.name),
+    tag: `stock-${after.id}`,
+  });
   try {
     await send(
       `Stock alert: ${after.name} is ${label}`,

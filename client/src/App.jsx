@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   LayoutGrid,
   Package,
@@ -42,16 +43,75 @@ import {
   Banknote,
   BellRing,
   BellOff,
+  SlidersHorizontal,
 } from 'lucide-react';
 import StorefrontAdmin from './pages/StorefrontAdmin.jsx';
 import { useInstall } from './pwa.js';
 import { useIdleLogout } from './idle.js';
 import { usePush, turnOnPush, turnOffPush } from './push.js';
 
+/** Which kinds of notification I get (only the kinds my role and permissions allow are listed). */
+function PushSettings({ toast, onClose }) {
+  const [kinds, setKinds] = useState(null);
+  const [saving, setSaving] = useState(false);
+  useEffect(() => {
+    api('/push/prefs')
+      .then(setKinds)
+      .catch((e) => toast(e.message));
+  }, [toast]);
+  const set = (key, on) => setKinds((ks) => ks.map((k) => (k.key === key ? { ...k, on } : k)));
+  const save = async () => {
+    setSaving(true);
+    try {
+      await api('/push/prefs', { method: 'PUT', body: { off: kinds.filter((k) => !k.on).map((k) => k.key) } });
+      toast('Notification settings saved');
+      onClose();
+    } catch (e) {
+      toast(e.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <Modal title="Notification settings" onClose={onClose}>
+      <p className="muted">Choose what you get notified about, on all your devices.</p>
+      {!kinds ? (
+        <p className="muted">Loading…</p>
+      ) : (
+        <>
+          <div className="push-kinds">
+            {kinds.map((k) => (
+              <label key={k.key} className="push-kind">
+                <input type="checkbox" checked={k.on} onChange={(e) => set(k.key, e.target.checked)} />
+                {k.label}
+              </label>
+            ))}
+          </div>
+          <div className="push-kinds-all">
+            <button type="button" className="link-btn" onClick={() => setKinds((ks) => ks.map((k) => ({ ...k, on: true })))}>
+              All on
+            </button>
+            <button type="button" className="link-btn" onClick={() => setKinds((ks) => ks.map((k) => ({ ...k, on: false })))}>
+              All off
+            </button>
+          </div>
+          <div className="row end">
+            <button type="button" onClick={onClose}>Cancel</button>
+            <button type="button" className="primary" disabled={saving} onClick={save}>
+              Save
+            </button>
+          </div>
+        </>
+      )}
+    </Modal>
+  );
+}
+
 /** Sidebar: push notifications on this device (new online orders, new orders with deposit). */
 function PushNotifications({ toast }) {
   const { ready, on, setOn } = usePush();
   const [busy, setBusy] = useState(false);
+  const [settings, setSettings] = useState(false);
   if (!ready) return null;
   const run = (fn) => async () => {
     setBusy(true);
@@ -106,6 +166,12 @@ function PushNotifications({ toast }) {
         <BellOff />
         Turn off notifications
       </button>
+      <button type="button" className="side-link" onClick={() => setSettings(true)}>
+        <SlidersHorizontal />
+        Notification settings
+      </button>
+      {/* rendered on the page body, so the window is above the dashboard, not inside the sidebar */}
+      {settings && createPortal(<PushSettings toast={toast} onClose={() => setSettings(false)} />, document.body)}
     </>
   );
 }
@@ -151,7 +217,7 @@ import Expenses from './pages/Expenses.jsx';
 import Payroll from './pages/Payroll.jsx';
 import Warranty from './pages/Warranty.jsx';
 import TradeIns from './pages/TradeIns.jsx';
-import { Badge, FormModal, Toast } from './components/ui.jsx';
+import { Badge, FormModal, Modal, Toast } from './components/ui.jsx';
 import AuthPage from './pages/AuthPage.jsx';
 
 /**
@@ -436,11 +502,20 @@ export default function App() {
   const [me, setMe] = useState(undefined); // undefined = loading, null = logged out
   const [currency, setCurrency] = useState('');
   const [shop, setShop] = useState({});
+  // A notification opens /admin?go=<page>&q=<search>&sub=<section>: start there, searched for the record.
+  const [link] = useState(() => {
+    const p = new URLSearchParams(location.search);
+    const go = p.get('go');
+    return go
+      ? { tab: go, q: p.get('q') || undefined, sub: p.get('sub') || undefined, n: Date.now() }
+      : null;
+  });
   const [tab, setTab] = useState(() => {
+    if (link) return link.tab;
     const h = location.hash.slice(1);
     return h === 'installations' ? 'workshop' : h || 'dashboard';
   });
-  const [intent, setIntent] = useState(null);
+  const [intent, setIntent] = useState(link);
   const [summary, setSummary] = useState(null);
   const [chatUnread, setChatUnread] = useState(0);
   const [toastMsg, setToastMsg] = useState('');
@@ -524,7 +599,7 @@ export default function App() {
   const current = TABS.find((t) => t.id === activeTab);
 
   useEffect(() => {
-    history.replaceState(null, '', '#' + activeTab);
+    history.replaceState(null, '', location.pathname + '#' + activeTab);
   }, [activeTab]);
 
   const go = useCallback((id, extra) => {
@@ -860,7 +935,7 @@ export default function App() {
             {activeTab === 'loans' && <Debts key="loan" kind="loan" intent={pageIntent} />}
             {activeTab === 'credits' && <Debts key="credit" kind="credit" intent={pageIntent} />}
             {activeTab === 'storefront' && <StorefrontAdmin intent={pageIntent} />}
-            {activeTab === 'orders' && <OnlineOrders />}
+            {activeTab === 'orders' && <OnlineOrders intent={pageIntent} />}
             {activeTab === 'deposits' && <Deposits intent={pageIntent} />}
             {activeTab === 'calendar' && <Calendar intent={pageIntent} />}
             {activeTab === 'p-loans' && (

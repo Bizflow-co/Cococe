@@ -137,8 +137,9 @@ self.addEventListener('notificationclick', (event) => {
   const url = new URL(event.notification.data?.url || '/admin', self.location.origin).href;
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+      // a dashboard already open: take it to the notification's page; else open a new window
       const open = list.find((c) => c.url.startsWith(self.location.origin + '/admin'));
-      if (open) return open.focus();
+      if (open) return open.navigate(url).then((c) => (c || open).focus()).catch(() => open.focus());
       return self.clients.openWindow(url);
     }),
   );

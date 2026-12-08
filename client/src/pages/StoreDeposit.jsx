@@ -3,6 +3,7 @@ import { ClipboardList, ImagePlus, Printer, X, UserRound } from 'lucide-react';
 import { Link, navigate, getJSON, sendJSON } from '../storeLib.jsx';
 import { resizeImage } from '../lib.js';
 import { CococeDeposit } from '../components/CococeDocs.jsx';
+import { track } from '../analytics.js';
 import { printInvoice, invoiceFileName } from '../components/InvoiceSheet.jsx';
 
 /*
@@ -114,6 +115,12 @@ export function DepositOrderPage({ shop, products, payments, money, me }) {
       else body.product_name = '';
       const r = await sendJSON('/store/deposits', body);
       remember({ no: r.number, token: r.token, at: Date.now() });
+      track('deposit_order', {
+        currency: 'RWF',
+        value: Number(body.deposit) || 0,
+        item_name: custom ? body.product_name : product?.name,
+        payment_type: body.method,
+      });
       navigate(slipUrl(r.number, r.token));
     } catch (err) {
       setError(err.message);

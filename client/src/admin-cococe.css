@@ -257,3 +257,33 @@
   align-items: flex-end;
   white-space: nowrap;
 }
+
+/* Notification settings (sidebar → Notification settings) */
+.push-kinds {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 6px 16px;
+  margin: 12px 0 8px;
+}
+.push-kind {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  margin: 0;
+  text-align: left;
+  font-weight: 500;
+  cursor: pointer;
+}
+.push-kind input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  margin: 0;
+  accent-color: #ed1c24;
+}
+.push-kinds-all {
+  display: flex;
+  gap: 16px;
+  margin-bottom: 12px;
+}

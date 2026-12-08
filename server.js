@@ -64,7 +64,7 @@ import {
   openRequestCount,
 } from './customers.js';
 import { registerRepairRoutes } from './repairs.js';
-import { registerPushRoutes } from './push.js';
+import { registerPushRoutes, runPushSchedule, startPushScheduler } from './push.js';
 import {
   hashPassword,
   verifyPassword,
@@ -630,7 +630,18 @@ app.get(
     if (!secret || req.headers.authorization !== `Bearer ${secret}`) {
       return res.status(401).json({ error: 'Not allowed' });
     }
-    res.json(await runDailyDigest({ force: true }));
+    res.json({ digest: await runDailyDigest({ force: true }), push: await runPushSchedule({ only: 'morning' }) });
+  }),
+);
+// Vercel Cron, in the evening: the day's summary notification for admins.
+app.get(
+  '/api/cron/evening',
+  wrap(async (req, res) => {
+    const secret = process.env.CRON_SECRET;
+    if (!secret || req.headers.authorization !== `Bearer ${secret}`) {
+      return res.status(401).json({ error: 'Not allowed' });
+    }
+    res.json(await runPushSchedule({ only: 'evening' }));
   }),
 );
 
@@ -3092,4 +3103,5 @@ if (!process.env.VERCEL)
         'Email alerts are OFF until SMTP settings in .env and a notification email are set.',
       );
     startScheduler();
+    startPushScheduler();
   });

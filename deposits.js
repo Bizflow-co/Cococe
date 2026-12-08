@@ -7,6 +7,7 @@ import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { db, getSetting, logActivity, today, transaction } from './db.js';
 import { wrap, num, required, opt, round2 } from './util.js';
 import { can, perm } from './auth.js';
+import { notifyDepositCustomer } from './customers.js';
 
 export const DEPOSIT_STATUSES = ['pending', 'open', 'ready', 'collected', 'cancelled'];
 
@@ -382,7 +383,18 @@ export function registerDepositRoutes(app) {
         'Updated order',
         `${before.number}${status !== before.status ? `: ${before.status} → ${status}` : ''}`,
       );
-      res.json(orderOut(getOrder(before.id), { payments: true }));
+      const after = getOrder(before.id);
+      if (status === 'ready' && before.status !== 'ready') {
+        const paid = Number(orderOut(after).paid) || 0;
+        const balance = Math.max(0, Number(after.total) - paid);
+        notifyDepositCustomer(
+          after,
+          'Your order is ready',
+          `Good news! Your order ${after.number} (${productLabel(after)}) is ready at our shop.` +
+            (balance > 0.5 ? ` Balance to pay when you collect: ${Math.round(balance).toLocaleString('en-US')}.` : ''),
+        );
+      }
+      res.json(orderOut(after, { payments: true }));
     }),
   );
 

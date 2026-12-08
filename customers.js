@@ -143,6 +143,30 @@ export function notifyCustomer(o, title, body) {
        <p style="color:#666;font-size:12px">This link is private to you; don't share it.</p></div>`,
     );
 }
+/**
+ * Tells the customer about their order with deposit (e.g. it is ready to collect): in their store
+ * account's notifications when they placed it signed in, and by email when we have their address.
+ */
+export function notifyDepositCustomer(o, title, body) {
+  if (o.account_id)
+    db.prepare(
+      'INSERT INTO shop_notifications (account_id, order_no, title, body) VALUES (?, ?, ?, ?)',
+    ).run(o.account_id, o.number, title, body || null);
+  const account = o.account_id
+    ? db.prepare('SELECT email FROM shop_accounts WHERE id = ?').get(o.account_id)
+    : null;
+  const to = o.client_email || account?.email;
+  if (to && origin) {
+    const link = `${origin}/deposit/${o.number}${o.token ? `?t=${o.token}` : ''}`;
+    emailCustomer(
+      to,
+      `${o.number}: ${title}`,
+      `<div style="font-family:sans-serif"><h2>${esc(title)}</h2><p>${esc(body || '')}</p>
+       <p><a href="${esc(link)}">View your deposit slip ${esc(o.number)}</a></p>
+       <p style="color:#666;font-size:12px">This link is private to you; don't share it.</p></div>`,
+    );
+  }
+}
 const esc = (s) =>
   String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 

@@ -72,6 +72,7 @@ export default function Deposits({ intent }) {
       .then(setOpen)
       .catch((e) => toast(e.message));
   useEffect(() => {
+    if (intent?.q) setQ(intent.q);
     if (intent?.id) show(intent.id);
     if (intent?.action === 'add' && canEdit(me, 'deposits')) openForm();
   }, [intent]); // eslint-disable-line react-hooks/exhaustive-deps

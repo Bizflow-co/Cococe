@@ -30,7 +30,7 @@ const FILTERS = [
 const waNumber = (phone) => (phone || '').replace(/\D/g, '');
 
 /** Business › Online orders: orders from the storefront checkout, and customers' requests. */
-export default function OnlineOrders() {
+export default function OnlineOrders({ intent }) {
   const [tab, setTab] = useState('orders');
   const [open, setOpen] = useState(0);
   const loadCount = useCallback(
@@ -56,7 +56,7 @@ export default function OnlineOrders() {
         </div>
       </div>
       {tab === 'orders' ? (
-        <OrdersList onRequests={() => setTab('requests')} />
+        <OrdersList key={intent?.n || 'list'} initialQuery={intent?.q} onRequests={() => setTab('requests')} />
       ) : (
         <CustomerRequests onChanged={loadCount} />
       )}
@@ -64,11 +64,11 @@ export default function OnlineOrders() {
   );
 }
 
-function OrdersList({ onRequests }) {
+function OrdersList({ initialQuery, onRequests }) {
   const { me, money, toast, refresh } = useApp();
   const edit = canEdit(me, 'orders');
   const [rows, setRows] = useState([]);
-  const [q, setQ] = useState('');
+  const [q, setQ] = useState(initialQuery || '');
   const [filter, setFilter] = useState('');
   const [openId, setOpenId] = useState(null);
   const [payOpen, setPayOpen] = useState(false);

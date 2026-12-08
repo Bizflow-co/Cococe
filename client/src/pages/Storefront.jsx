@@ -57,6 +57,7 @@ import {
 import { SignInPage, AccountPage, OrderManage, OrderTracker, accountApi } from './Account.jsx';
 import StoreAssistant from './StoreAssistant.jsx';
 import { DepositOrderPage, DepositSlipPage } from './StoreDeposit.jsx';
+import { track, gaItem } from '../analytics.js';
 
 /* =====================================================================
    Public online store (marketplace layout). It is the site's front page;
@@ -347,6 +348,7 @@ export default function Storefront() {
   useEffect(() => {
     const name = 'COCOCE';
     const p = route.page === 'product' ? byId[route.id] : null;
+    if (p) track('view_item', { currency: shop.currency || 'RWF', value: Number(p.price) || 0, items: [gaItem(p)] });
     const info = route.page === 'info' && INFO_PAGES.find((x) => x.key === route.key);
     document.title = p
       ? `${p.name} · ${name}`
@@ -372,6 +374,7 @@ export default function Storefront() {
         ? c.map((l) => (l.id === p.id ? { ...l, qty: Math.min(max, l.qty + qty) } : l))
         : [...c, { id: p.id, qty: Math.min(max, qty) }];
     });
+    track('add_to_cart', { currency: shop.currency || 'RWF', value: (Number(p.price) || 0) * qty, items: [gaItem(p, qty)] });
     setToast({ p, n: Date.now() });
     clearTimeout(toastTimer.current);
     toastTimer.current = setTimeout(() => setToast(null), 3200);
@@ -552,6 +555,7 @@ function Header({ categories, count, wishCount, route, me, showUsd }) {
   }, [qs]);
   const submit = (e) => {
     e.preventDefault();
+    if (q.trim()) track('search', { search_term: q.trim() });
     navigate(catalogUrl({ q: q.trim(), cat: qs?.get('cat') || '' }));
   };
   const activeCat = qs?.get('cat') || '';
@@ -2197,6 +2201,13 @@ const PAY_HELP = {
 };
 
 function Checkout({ shop, payments, lines, money, onPlaced, me, showUsd }) {
+  useEffect(() => {
+    track('begin_checkout', {
+      currency: shop.currency || 'RWF',
+      value: lines.reduce((t, l) => t + (Number(l.p.price) || 0) * l.qty, 0),
+      items: lines.map((l) => gaItem(l.p, l.qty)),
+    });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [f, setF] = useState(() => {
     let saved = {};
     try {
@@ -2263,6 +2274,13 @@ function Checkout({ shop, payments, lines, money, onPlaced, me, showUsd }) {
         );
       } catch {}
       rememberOrder({ no: data.order_no, t: data.token, total: data.total, at: data.created_at });
+      track('purchase', {
+        transaction_id: data.order_no,
+        currency: shop.currency || 'RWF',
+        value: Number(data.total) || 0,
+        payment_type: f.payment_method,
+        items: lines.map((l) => gaItem(l.p, l.qty)),
+      });
       onPlaced();
       navigate(`/order/${data.order_no}?t=${data.token}`);
     } catch (err) {

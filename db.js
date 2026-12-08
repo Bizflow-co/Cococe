@@ -588,6 +588,8 @@ db.exec(`
   );
   CREATE INDEX IF NOT EXISTS idx_push_tokens_user ON push_tokens(user_id);
 `);
+// the kinds of notification this person switched off (JSON list of PUSH_KINDS keys, push.js)
+addColumn('users', 'push_muted', 'TEXT');
 // the product: one from stock (item_id), or a name typed in for something not in stock
 addColumn('deposit_orders', 'item_id', 'INTEGER');
 addColumn('deposit_orders', 'product_name', 'TEXT');
