@@ -1265,7 +1265,8 @@ export function registerShopRoutes(app) {
             tax_mode: mode,
             tax_rate: rate,
             tax_amount: tax,
-            template: ['classic', 'modern', 'corporate', 'khali', 'smarthub'].includes(b.template)
+            // new proformas: the 1st book or Smart Hub (the 2nd–4th books were removed; old ones keep theirs)
+            template: ['classic', 'smarthub'].includes(b.template)
               ? b.template
               : 'classic',
             rfq_ref: (opt(b.rfq_ref) || '').slice(0, 100) || null,

@@ -29,7 +29,9 @@ import { askConfirm, showAlert } from '../dialog.jsx';
 
 // Proforma books: Max Computer plus the companies whose details the admin enters.
 // The key is stored on each proforma (template column) and picks its printed layout.
-const COMPANIES = ['classic', 'modern', 'corporate', 'khali', 'smarthub'];
+// The 2nd (COCOCE LTD), 3rd (Kigali Hub) and 4th (Max Computer) books were removed. COCOCE LTD's
+// details stay: the 1st book, delivery notes and warranties print with them (edited from the 1st book).
+const COMPANIES = ['classic', 'smarthub'];
 const companyInfo = (shop, key) =>
   key === 'classic'
     ? {
@@ -55,7 +57,7 @@ const companyInfo = (shop, key) =>
             : key === 'corporate'
               ? '3rd proforma'
               : key === 'smarthub'
-                ? '5th proforma'
+                ? '2nd proforma'
                 : '4th proforma',
         ready: Boolean(shop.pf_companies?.[key]?.name),
       };
@@ -235,6 +237,18 @@ function DocumentsPage({ kind, intent }) {
           })}
         </div>
       )}
+      {isPf && company === 'classic' && isAdmin(me) && (
+        <div className="pf-co-setup">
+          <span>
+            Proformas, delivery notes and warranties of <b>{companyInfo(shop, 'modern').name}</b>{' '}
+            print with these company details.
+          </span>
+          <button className="small" onClick={() => setEditingCompany(true)}>
+            <Building2 />
+            Company details
+          </button>
+        </div>
+      )}
       {isPf && !ownBook && (
         <div className="pf-co-setup">
           <span>
@@ -405,7 +419,12 @@ function DocumentsPage({ kind, intent }) {
           }}
         />
       )}
-      {editingCompany && <CompanyForm k={company} onClose={() => setEditingCompany(false)} />}
+      {editingCompany && (
+        <CompanyForm
+          k={company === 'classic' ? 'modern' : company}
+          onClose={() => setEditingCompany(false)}
+        />
+      )}
     </>
   );
 }
@@ -949,11 +968,11 @@ function CompanyForm({ k, onClose }) {
     <Modal
       title={
         k === 'modern'
-          ? '2nd proforma · company details'
+          ? '1st proforma · COCOCE LTD details (also delivery notes & warranties)'
           : k === 'corporate'
             ? '3rd proforma · company details'
             : k === 'smarthub'
-              ? '5th proforma · Smart Hub Ltd details'
+              ? '2nd proforma · Smart Hub Ltd details'
               : '4th proforma · Max Computer Ltd details'
       }
       onClose={onClose}
