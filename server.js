@@ -2808,7 +2808,7 @@ const shopInfo = () => ({
   receipt_title: getSetting('receipt_title') || '',
   receipt_color: getSetting('receipt_color') || '#ed1c24',
   shop_tin: getSetting('shop_tin') || '',
-  shop_email: getSetting('shop_email') || 'Sales@cococe.rw',
+  shop_email: getSetting('shop_email') || 'Sales@cococeltd.rw',
   bank_accounts:
     getSetting('bank_accounts') ||
     'BANK OF KIGALI ACCOUNT: 100085362741',
@@ -2862,8 +2862,8 @@ if (!getSetting('pf_modern_footer_seeded')) {
     name: 'COCOCE LTD',
     bank_accounts: 'ACC/ BK: 100085362741',
     phone: '+250 787 195 425',
-    email: 'Sales@cococe.rw',
-    website: 'www.cococe.rw',
+    email: 'Sales@cococeltd.rw',
+    website: 'www.cococeltd.rw',
     address: 'KN 76 Street, Kigali-Rwanda',
   };
   for (const [k, v] of Object.entries(fill)) if (!String(c[k] ?? '').trim()) c[k] = v;
