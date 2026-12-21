@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Plus, X, CalendarRange, IdCard, Upload, Trash2 } from 'lucide-react';
 import { api, todayStr, useApp, resizeImage } from '../lib.js';
 import { Modal } from './ui.jsx';
+import ProductSearch from './ProductSearch.jsx';
 
 const key = () => Math.random().toString(36).slice(2);
 const newLine = () => ({ key: key(), item_id: '', qty: 1, unit_price: '', serial_ids: [] });
@@ -418,18 +419,11 @@ export default function InstallmentForm({ plan, onClose, onSaved }) {
                 const ser = tracks(item);
                 return (
                   <div key={l.key} className="credit-line">
-                    <select
+                    <ProductSearch
+                      catalog={catalog}
                       value={l.item_id}
-                      onChange={(e) => setLine(l.key, { item_id: e.target.value })}
-                      aria-label="Product"
-                    >
-                      <option value="">Choose a product…</option>
-                      {catalog.map((i) => (
-                        <option key={i.id} value={i.id}>
-                          {i.name} · {i.quantity} {i.unit} left
-                        </option>
-                      ))}
-                    </select>
+                      onPick={(id) => setLine(l.key, { item_id: id })}
+                    />
                     {ser ? (
                       <span className="sub">{l.serial_ids.length} selected</span>
                     ) : (

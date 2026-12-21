@@ -51,6 +51,7 @@ const TYPES = {
     perms: {
       sales: 'view',
       installments: 'edit',
+      deposits: 'edit',
       proformas: 'edit',
       deliveries: 'view',
       stock: 'view',

@@ -42,6 +42,11 @@ export const accountApi = {
   // body.orders: orders placed in this browser as a guest join the account
   register: (body) => sendJSON('/shop/auth/register', body),
   login: (body) => sendJSON('/shop/auth/login', body),
+  // the one sign-in for customers, staff and admins (staff / admin answers carry `role`)
+  signin: (body) => sendJSON('/auth/signin', body),
+  // staff / admin 2-step: the code emailed after the password (answers the staff member)
+  staffOtp: (body) => sendJSON('/auth/otp', body),
+  staffResend: (body) => sendJSON('/auth/otp/resend', body),
   // 2-step: the 6-digit WhatsApp code
   verifyOtp: (body) => sendJSON('/shop/auth/otp', body),
   resendOtp: (body) => sendJSON('/shop/auth/otp/resend', body),
@@ -127,27 +132,20 @@ export function SignInPage({ me, next, onSignedIn, codeChannel }) {
     setTimeout(() => navigate(target), 900);
   }
 
+  /** A staff member or admin is signed in: on to the dashboard. */
+  function staffIn(u) {
+    setOtp(null);
+    setDoneSub('Opening the dashboard…');
+    setDone(`Welcome back, ${String(u.name || '').split(' ')[0]}!`);
+    location.assign(next && next.startsWith('/admin') ? next : '/admin');
+  }
+
   // back from the code screen to the form, with the reason (e.g. the number has no WhatsApp)
   function backToForm(msg, phoneProblem) {
     setOtp(null);
     setError(msg || '');
     setBadPhone(Boolean(phoneProblem));
     if (phoneProblem) setMode('register');
-  }
-
-  // One sign-in page for everyone: admin and staff accounts open the dashboard, customers their account.
-  async function staffSignIn() {
-    try {
-      const u = await sendJSON('/auth/login', { email: f.email, password: f.password });
-      setDone(`Welcome back, ${String(u.name || '').split(' ')[0] || 'there'}!`);
-      const dest = next && /^\/admin(\/|$|\?|#)/.test(next) ? next : '/admin';
-      setTimeout(() => location.assign(dest), 700);
-      return true;
-    } catch (err) {
-      // not a staff account (or not this password): try the customer accounts next
-      if (/wrong email or password|too many failed/i.test(err.message)) return false;
-      throw err; // e.g. staff account waiting for approval or disabled
-    }
   }
 
   async function submit(e) {
@@ -157,7 +155,6 @@ export function SignInPage({ me, next, onSignedIn, codeChannel }) {
     if (isReg && f.password !== f.confirm) return setError('The two passwords are not the same');
     setBusy(true);
     try {
-      if (!isReg && (await staffSignIn())) return setBusy(false);
       if (isReg && asStaff) {
         const r = await sendJSON('/auth/signup', {
           name: f.name,
@@ -182,7 +179,8 @@ export function SignInPage({ me, next, onSignedIn, codeChannel }) {
             password: f.password,
             orders: orders(),
           })
-        : await accountApi.login({ email: f.email, password: f.password, orders: orders() });
+        : await accountApi.signin({ email: f.email, password: f.password, orders: orders() });
+      if (r.role) return staffIn(r);
       if (r.otp) setOtp({ ...r.otp, reg: isReg });
       else signedIn(r.account, isReg);
     } catch (err) {
@@ -234,7 +232,7 @@ export function SignInPage({ me, next, onSignedIn, codeChannel }) {
             <OtpStep
               otp={otp}
               orders={orders}
-              onDone={(account) => signedIn(account, otp.reg)}
+              onDone={(who) => (otp.staff ? staffIn(who) : signedIn(who, otp.reg))}
               onBack={backToForm}
             />
           ) : (
@@ -437,6 +435,8 @@ function OtpStep({ otp, orders, onDone, onBack }) {
   const [busy, setBusy] = useState(false);
   const [wait, setWait] = useState(otp.resend_after || 45);
   const [sent, setSent] = useState('');
+  // staff / admin: skip the code on this browser for 30 days
+  const [remember, setRemember] = useState(false);
   const boxes = useRef([]);
   const busyRef = useRef(false);
 
@@ -478,8 +478,11 @@ function OtpStep({ otp, orders, onDone, onBack }) {
     setBusy(true);
     setError('');
     try {
-      const { account } = await accountApi.verifyOtp({ ticket: otp.ticket, code, orders: orders() });
-      onDone(account);
+      if (otp.staff) onDone(await accountApi.staffOtp({ ticket: otp.ticket, code, remember }));
+      else {
+        const { account } = await accountApi.verifyOtp({ ticket: otp.ticket, code, orders: orders() });
+        onDone(account);
+      }
     } catch (err) {
       if (err.data?.expired) return onBack(err.message);
       setError(err.message);
@@ -518,7 +521,9 @@ function OtpStep({ otp, orders, onDone, onBack }) {
     setError('');
     setSent('');
     try {
-      const r = await accountApi.resendOtp({ ticket: otp.ticket });
+      const r = await (otp.staff ? accountApi.staffResend : accountApi.resendOtp)({
+        ticket: otp.ticket,
+      });
       setWait(r.resend_after || 45);
       setSent(byEmail ? 'New code sent to your email' : 'New code sent on WhatsApp');
     } catch (err) {
@@ -539,6 +544,16 @@ function OtpStep({ otp, orders, onDone, onBack }) {
         minutes.
         {byEmail && ' Not in your inbox? Look in Spam or Promotions.'}
       </p>
+      {otp.staff && (
+        <label className="st-otp-remember">
+          <input
+            type="checkbox"
+            checked={remember}
+            onChange={(e) => setRemember(e.target.checked)}
+          />
+          Remember this browser for 30 days (only on your own device)
+        </label>
+      )}
       <div className={`st-otp-boxes ${error ? 'bad' : ''}`} role="group" aria-label="6-digit code">
         {digits.map((c, i) => (
           <input
@@ -888,7 +903,7 @@ const SECTIONS = [
 
 export function AccountPage({ me, setMe, reloadMe, section, no, money, shop }) {
   useEffect(() => {
-    if (me === null) replaceUrl(`/signin?next=${encodeURIComponent(location.pathname)}`);
+    if (me === null) replaceUrl(`/login?next=${encodeURIComponent(location.pathname)}`);
   }, [me]);
   useEffect(() => {
     // an order opened from an old /account/orders/WEB-… link: the order page has everything
@@ -1077,6 +1092,7 @@ function Orders({ money }) {
       </div>
       <p className="st-acct-hint">Open an order to pay, track it, or ask to cancel, return or get a refund.</p>
       <OrderList rows={shown} money={money} />
+      <MyDeposits money={money} />
     </>
   );
 }
@@ -1181,6 +1197,48 @@ function Payments({ money }) {
               <b>{money(p.amount)}</b>
               <span className={`st-pill ${PAY_STATUS[p.status][1]}`}>{PAY_STATUS[p.status][0]}</span>
             </div>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+const DS_TEXT = {
+  pending: 'Payment being checked',
+  open: 'Deposit received',
+  ready: 'Ready for collection',
+  collected: 'Collected',
+  cancelled: 'Cancelled',
+};
+/** Orders with a deposit (DS-…) of the signed-in customer; each opens its deposit slip. */
+function MyDeposits({ money }) {
+  const [rows, setRows] = useState(null);
+  useEffect(() => {
+    getJSON('/shop/deposits')
+      .then(setRows)
+      .catch(() => setRows([]));
+  }, []);
+  if (!rows?.length) return null;
+  return (
+    <>
+      <h2 className="st-acct-h2">Orders with a deposit</h2>
+      <ul className="st-acct-orders">
+        {rows.map((o) => (
+          <li key={o.number}>
+            <Link to={`/deposit/${o.number}?t=${o.token}`}>
+              <span className="st-acct-ord-main">
+                <b>{o.number}</b>
+                <small>
+                  {o.qty} × {o.product_name || o.description}
+                </small>
+              </span>
+              <span className="st-acct-ord-side">
+                <b>{money(o.balance)} to pay</b>
+                <span className="st-pill">{DS_TEXT[o.status] || o.status}</span>
+              </span>
+              <ChevronRight className="st-acct-chev" />
+            </Link>
           </li>
         ))}
       </ul>

@@ -53,7 +53,7 @@ Every order gets a number: **DS-00001**, **DS-00002**, and so on.
 | **Pending** | Placed on the store, money not checked yet |
 | **Open** | Deposit received, the shop is getting the product |
 | **Ready** | Product is at the shop. The customer is told automatically (see 2.6) |
-| **Collected** | Client took the product |
+| **Collected** | Client took the product. The app makes the sale, takes the product out of stock and, if part of the price is still unpaid, records it as a credit. Do not ring it up again in Sales |
 | **Cancelled** | Order stopped |
 
 The Orders list shows **Pending** orders first, so nobody forgets to check them.

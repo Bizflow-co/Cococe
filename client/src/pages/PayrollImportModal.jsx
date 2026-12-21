@@ -1,10 +1,22 @@
 import { useState } from 'react';
 import { Check, FileSpreadsheet, FileText, Upload } from 'lucide-react';
-import { api } from '../lib.js';
+import { api, useApp } from '../lib.js';
 import { Modal } from '../components/ui.jsx';
 import { readPayrollImportFile } from '../payrollImport.js';
 
 export default function PayrollImportModal({ onClose, onDone }) {
+  const { shop } = useApp();
+  const methods = (shop?.payment_methods || 'Cash')
+    .split(',')
+    .map((m) => m.trim())
+    .filter(Boolean);
+  // a method written in the file ("momo", "BANK") becomes the shop's own spelling
+  const matchMethod = (value) => {
+    const v = String(value || '').trim();
+    if (!v) return '';
+    const norm = (x) => x.toLowerCase().replace(/[^a-z0-9]/g, '');
+    return methods.find((m) => norm(m) === norm(v)) || v;
+  };
   const [fileName, setFileName] = useState('');
   const [rows, setRows] = useState([]);
   const [plan, setPlan] = useState(null);
@@ -41,7 +53,10 @@ export default function PayrollImportModal({ onClose, onDone }) {
     setProgress('Reading file…');
     setBusy(true);
     try {
-      const parsed = await readPayrollImportFile(file, setProgress);
+      const parsed = (await readPayrollImportFile(file, setProgress)).map((row) => ({
+        ...row,
+        payment_method: matchMethod(row.payment_method),
+      }));
       setRows(parsed);
       const response = await api('/payroll/import', {
         method: 'POST',
@@ -153,6 +168,30 @@ export default function PayrollImportModal({ onClose, onDone }) {
             <Check size={14} />
             Imported entries start as Pending. Mark them paid in Payroll to create expense records.
           </p>
+          <div className="row" style={{ gap: 8, alignItems: 'center', margin: '6px 0' }}>
+            <span className="hint" style={{ margin: 0 }}>
+              Payment method for all rows:
+            </span>
+            <select
+              aria-label="Payment method for all rows"
+              value=""
+              style={{ width: 'auto' }}
+              onChange={(event) =>
+                event.target.value &&
+                setRows((current) =>
+                  current.map((row) => ({ ...row, payment_method: event.target.value })),
+                )
+              }
+            >
+              <option value="">Choose…</option>
+              {methods.map((m) => (
+                <option key={m}>{m}</option>
+              ))}
+            </select>
+            <span className="hint" style={{ margin: 0 }}>
+              Left empty: the method the employee had last time.
+            </span>
+          </div>
           <div className="table-wrap payroll-import-table">
             <table>
               <thead>
@@ -162,6 +201,7 @@ export default function PayrollImportModal({ onClose, onDone }) {
                   <th>Position</th>
                   <th>Pay period</th>
                   <th className="num">Salary</th>
+                  <th>Payment method</th>
                   <th>Import status</th>
                 </tr>
               </thead>
@@ -211,6 +251,27 @@ export default function PayrollImportModal({ onClose, onDone }) {
                           value={row.amount}
                           onChange={(event) => updateRow(index, 'amount', event.target.value)}
                         />
+                      </td>
+                      <td>
+                        <select
+                          aria-label={`Payment method, row ${index + 1}`}
+                          value={row.payment_method || ''}
+                          onChange={(event) =>
+                            setRows((current) =>
+                              current.map((r, i) =>
+                                i === index ? { ...r, payment_method: event.target.value } : r,
+                              ),
+                            )
+                          }
+                        >
+                          <option value="">—</option>
+                          {row.payment_method && !methods.includes(row.payment_method) && (
+                            <option value={row.payment_method}>{row.payment_method}</option>
+                          )}
+                          {methods.map((m) => (
+                            <option key={m}>{m}</option>
+                          ))}
+                        </select>
                       </td>
                       <td>
                         {status ? (

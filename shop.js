@@ -139,18 +139,18 @@ export function registerShopRoutes(app) {
   /* ---------- catalog (used by POS & purchases, even without stock access) ---------- */
   app.get(
     '/api/catalog',
-    anyOf(['stock', 'sales', 'suppliers', 'credits', 'installments']),
+    anyOf(['stock', 'sales', 'suppliers', 'credits', 'installments', 'deposits']),
     (req, res) => {
       const rows = db.prepare('SELECT * FROM stock ORDER BY name COLLATE NOCASE').all();
       // People who sell need the selling price to make the sale.
-      const forSelling = ['sales', 'credits', 'installments'].some((m) => can(req.user, m, 'edit'));
+      const forSelling = ['sales', 'credits', 'installments', 'deposits'].some((m) => can(req.user, m, 'edit'));
       res.json(rows.map((s) => publicItem(req.user, s, { forSelling })));
     },
   );
 
   app.get(
     '/api/catalog/:id/serials',
-    anyOf(['stock', 'sales', 'credits', 'installments']),
+    anyOf(['stock', 'sales', 'credits', 'installments', 'deposits']),
     (req, res) => {
       res.json(
         db
@@ -734,7 +734,7 @@ export function registerShopRoutes(app) {
   app.delete(
     '/api/sales/:id',
     feature('sales'),
-    requireAdmin,
+    perm('sales', 'edit'),
     wrap((req, res) => {
       const sale = db.prepare('SELECT * FROM sales WHERE id = ?').get(req.params.id);
       if (!sale) return res.json({ ok: true });
@@ -1041,6 +1041,26 @@ export function registerShopRoutes(app) {
 
       const id = transaction(() => {
         const lines = b.items.map((l) => {
+          // a product typed in by hand: on the purchase only, or put in Stock as a new product
+          if (!l.item_id) {
+            const name = required(l.name, 'Name of the custom product').slice(0, 200);
+            const line = {
+              item: { id: null, name },
+              qty: num(l.qty, `Quantity of ${name}`, { min: 0.0001 }),
+              cost: num(l.unit_cost, `Cost of ${name}`),
+              serials: null,
+            };
+            if (!l.to_stock) return line;
+            if (!can(req.user, 'stock', 'edit'))
+              throw new Error("You don't have edit access to stock, so you can't add a new product to it");
+            if (db.prepare('SELECT 1 FROM stock WHERE name = ? COLLATE NOCASE').get(name))
+              throw new Error(`"${name}" is already in Stock. Pick it from the search box instead.`);
+            const price = num(l.unit_price, `Selling price of ${name}`, { min: 0.01 });
+            const r = db
+              .prepare('INSERT INTO stock (name, quantity, unit, cost_price, unit_price) VALUES (?, 0, ?, ?, ?)')
+              .run(name, 'pcs', line.cost, price);
+            return { ...line, item: getItem(r.lastInsertRowid) };
+          }
           const item = getItem(l.item_id);
           if (!item) throw new Error('Choose a product for every line');
           const cost = num(l.unit_cost, `Cost of ${item.name}`);
@@ -1098,6 +1118,7 @@ export function registerShopRoutes(app) {
             l.cost,
             l.serials ? l.serials.join('\n') : null,
           );
+          if (!l.item.id) continue; // not a stock product: nothing goes into stock
           if (l.serials)
             addSerials(l.item, l.serials, { cost: l.cost, source: `Purchase (${ref})` });
           db.prepare(
@@ -1136,7 +1157,7 @@ export function registerShopRoutes(app) {
     }),
   );
 
-  // Edit a purchase's details (reference, date, note). Its products are changed by deleting it and
+  // Edit a purchase's details (reference, date, payment method, note). Its products are changed by deleting it and
   // recording it again.
   app.put(
     '/api/purchases/:id',
@@ -1148,13 +1169,16 @@ export function registerShopRoutes(app) {
       const b = req.body || {};
       const date = required(b.purchase_date, 'Date');
       if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('Date is not valid');
-      db.prepare('UPDATE purchases SET ref_no = ?, purchase_date = ?, note = ? WHERE id = ?').run(
-        opt(b.ref_no) || p.ref_no,
-        date,
-        opt(b.note),
-        p.id,
+      const was = p.payment_method || 'Cash';
+      const method = opt(b.payment_method)?.slice(0, 60) ?? was;
+      db.prepare(
+        'UPDATE purchases SET ref_no = ?, purchase_date = ?, note = ?, payment_method = ? WHERE id = ?',
+      ).run(opt(b.ref_no) || p.ref_no, date, opt(b.note), method, p.id);
+      logActivity(
+        req.user,
+        'Updated purchase',
+        p.ref_no + (method !== was ? `: paid with ${was} → ${method}` : ''),
       );
-      logActivity(req.user, 'Updated purchase', p.ref_no);
       res.json({ ok: true });
     }),
   );
@@ -1414,7 +1438,8 @@ export function registerShopRoutes(app) {
       num(b.amount, 'Salary', { min: 0.01 }),
     ];
   };
-  const payrollById = (id) => db.prepare('SELECT * FROM payroll WHERE id = ?').get(id);
+  const payrollById = (id) =>
+    db.prepare('SELECT * FROM payroll WHERE id = ? AND is_deleted = 0').get(id);
   const samePayrollEmployee = (a, b) => {
     // Compare the last 9 digits so 0788123456 and +250788123456 match.
     const phoneA = String(a.phone || '').replace(/\D/g, '').slice(-9);
@@ -1481,6 +1506,16 @@ export function registerShopRoutes(app) {
     ]
       .filter(Boolean)
       .join(' · ');
+  // How much is paid now: the full amount, or part of it (the rest stays as a new pending entry).
+  const payNowAmount = (body, full) => {
+    if (body.amount === undefined || body.amount === null || body.amount === '') return full;
+    const amount = Math.round(num(body.amount, 'Amount paid now', { min: 0.01 }) * 100) / 100;
+    if (amount > full + 0.001) throw new Error('You cannot pay more than the amount due');
+    return Math.min(amount, full);
+  };
+  const isPart = (amount, full) => full - amount > 0.001;
+  const restOf = (amount, full) => Math.round((full - amount) * 100) / 100;
+
   const validExpenseDate = (value, label = 'Date') => {
     const date = required(value, label);
     const parsedDate = new Date(`${date}T00:00:00Z`);
@@ -1632,7 +1667,28 @@ export function registerShopRoutes(app) {
         return res.status(409).json({ error: 'This M-expense is already paid' });
       const paidOn = validExpenseDate(req.body.paid_on, 'Payment date');
       const paymentMethod = required(req.body.payment_method, 'Payment method');
+      const amount = payNowAmount(req.body, row.amount);
+      const part = isPart(amount, row.amount);
+      const rest = restOf(amount, row.amount);
       const expenseId = transaction(() => {
+        if (part) {
+          // the rest stays to pay later, as its own pending M-expense
+          db.prepare(
+            `INSERT INTO payroll_expenses
+              (period, spent_on, date_timing, description, payee, contact, amount, reference, user_name)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          ).run(
+            row.period,
+            row.spent_on,
+            `${row.date_timing} · rest (part paid ${paidOn})`,
+            row.description,
+            row.payee,
+            row.contact,
+            rest,
+            row.reference,
+            req.user.name,
+          );
+        }
         const expense = db
           .prepare(
             `INSERT INTO expenses
@@ -1641,19 +1697,23 @@ export function registerShopRoutes(app) {
           )
           .run(
             paidOn,
-            row.amount,
-            payrollMExpenseDescription(row),
+            amount,
+            payrollMExpenseDescription(row) + (part ? ' · part payment' : ''),
             paymentMethod,
             req.user.name,
           );
         db.prepare(
-          `UPDATE payroll_expenses SET status='paid', paid_on=?, payment_method=?, expense_id=?,
+          `UPDATE payroll_expenses SET status='paid', paid_on=?, payment_method=?, expense_id=?, amount=?,
             updated_at=datetime('now','localtime') WHERE id=?`,
-        ).run(paidOn, paymentMethod, expense.lastInsertRowid, row.id);
+        ).run(paidOn, paymentMethod, expense.lastInsertRowid, amount, row.id);
         return expense.lastInsertRowid;
       });
-      logActivity(req.user, 'Paid monthly payroll expense', `${row.description}: ${row.amount}`);
-      res.json({ ok: true, expense_id: expenseId });
+      logActivity(
+        req.user,
+        'Paid monthly payroll expense',
+        `${row.description}: ${amount}${part ? ` of ${row.amount} (${rest} left to pay)` : ''}`,
+      );
+      res.json({ ok: true, expense_id: expenseId, rest: part ? rest : 0 });
     }),
   );
 
@@ -1667,8 +1727,9 @@ export function registerShopRoutes(app) {
         transaction(() => {
           db.prepare(
             `UPDATE payroll_expenses SET status='pending', paid_on=NULL, payment_method=NULL,
-              expense_id=NULL, is_deleted=1, updated_at=datetime('now','localtime') WHERE id=?`,
-          ).run(row.id);
+              expense_id=NULL, is_deleted=1, deleted_at=datetime('now','localtime'), deleted_by=?,
+              updated_at=datetime('now','localtime') WHERE id=?`,
+          ).run(req.user.name, row.id);
           if (row.expense_id)
             db.prepare("DELETE FROM expenses WHERE id=? AND scope='business'").run(row.expense_id);
         });
@@ -1687,7 +1748,7 @@ export function registerShopRoutes(app) {
         .prepare(
           `SELECT p.*, e.spent_on AS expense_date
            FROM payroll p LEFT JOIN expenses e ON e.id = p.expense_id
-           WHERE (? IS NULL OR p.period = ?)
+           WHERE p.is_deleted = 0 AND (? IS NULL OR p.period = ?)
            ORDER BY p.period DESC, p.id DESC`,
         )
         .all(period, period),
@@ -1703,13 +1764,14 @@ export function registerShopRoutes(app) {
       if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(period))
         throw new Error('Pay period must be a month in YYYY-MM format');
       const created = transaction(() => {
+        // deleted entries count too: someone deleted from this month is not added back
         const existing = db
           .prepare('SELECT employee_name, phone FROM payroll WHERE period = ?')
           .all(period);
         const source = db
           .prepare(
-            `SELECT employee_name, phone, position, amount
-             FROM payroll WHERE period <> ? ORDER BY period DESC, id DESC`,
+            `SELECT employee_name, phone, position, amount, payment_method
+             FROM payroll WHERE period <> ? AND is_deleted = 0 ORDER BY period DESC, id DESC`,
           )
           .all(period);
         const defaults = [];
@@ -1722,8 +1784,8 @@ export function registerShopRoutes(app) {
 
         const insert = db.prepare(
           `INSERT INTO payroll
-            (employee_name, phone, position, period, amount, user_name)
-           VALUES (?, ?, ?, ?, ?, ?)`,
+            (employee_name, phone, position, period, amount, user_name, payment_method)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`,
         );
         for (const row of defaults)
           insert.run(
@@ -1733,6 +1795,7 @@ export function registerShopRoutes(app) {
             period,
             row.amount,
             req.user.name,
+            row.payment_method ?? null,
           );
         return defaults.length;
       });
@@ -1761,6 +1824,7 @@ export function registerShopRoutes(app) {
             period: fields[3],
             payment_timing: fields[4],
             amount: fields[5],
+            payment_method: opt(row.payment_method)?.slice(0, 60) ?? null,
           };
         } catch (error) {
           throw new Error(`Row ${index + 1}: ${error.message}`);
@@ -1775,7 +1839,7 @@ export function registerShopRoutes(app) {
             existingByPeriod.set(
               row.period,
               db
-                .prepare('SELECT employee_name, phone FROM payroll WHERE period = ?')
+                .prepare('SELECT employee_name, phone FROM payroll WHERE period = ? AND is_deleted = 0')
                 .all(row.period),
             );
           }
@@ -1807,9 +1871,16 @@ export function registerShopRoutes(app) {
         const checked = plan();
         const insert = db.prepare(
           `INSERT INTO payroll
-            (employee_name, phone, position, period, payment_timing, amount, user_name)
-           VALUES (?, ?, ?, ?, ?, ?, ?)`,
+            (employee_name, phone, position, period, payment_timing, amount, user_name, payment_method)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
         );
+        // no method in the file: use the one the employee had last time
+        const earlier = db
+          .prepare(
+            `SELECT employee_name, phone, payment_method FROM payroll
+             WHERE payment_method IS NOT NULL AND is_deleted = 0 ORDER BY period DESC, id DESC`,
+          )
+          .all();
         let added = 0;
         for (const item of checked) {
           if (item.skip) continue;
@@ -1822,6 +1893,9 @@ export function registerShopRoutes(app) {
             row.payment_timing,
             row.amount,
             req.user.name,
+            row.payment_method ??
+              earlier.find((e) => samePayrollEmployee(e, row))?.payment_method ??
+              null,
           );
           added++;
         }
@@ -1846,10 +1920,10 @@ export function registerShopRoutes(app) {
       const result = db
         .prepare(
           `INSERT INTO payroll
-            (employee_name, phone, position, period, payment_timing, amount, user_name)
-           VALUES (?, ?, ?, ?, ?, ?, ?)`,
+            (employee_name, phone, position, period, payment_timing, amount, user_name, payment_method)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
         )
-        .run(...fields, req.user.name);
+        .run(...fields, req.user.name, opt(req.body.payment_method)?.slice(0, 60) ?? null);
       logActivity(
         req.user,
         'Added payroll entry',
@@ -1867,18 +1941,22 @@ export function registerShopRoutes(app) {
       const row = payrollById(req.params.id);
       if (!row) return res.status(404).json({ error: 'Payroll entry not found' });
       const fields = payrollFields(req.body);
+      const method = opt(req.body.payment_method)?.slice(0, 60) ?? row.payment_method;
+      if (row.status === 'paid' && !method) throw new Error('Payment method is required');
       transaction(() => {
         db.prepare(
           `UPDATE payroll SET employee_name=?, phone=?, position=?, period=?,
-            payment_timing=?, amount=?, updated_at=datetime('now','localtime') WHERE id=?`,
-        ).run(...fields, row.id);
+            payment_timing=?, amount=?, payment_method=?, updated_at=datetime('now','localtime') WHERE id=?`,
+        ).run(...fields, method, row.id);
         if (row.expense_id) {
           const result = db
-            .prepare('UPDATE expenses SET amount=?, description=? WHERE id=? AND scope=?')
+            .prepare(
+              'UPDATE expenses SET amount=?, description=?, payment_method=? WHERE id=? AND scope=?',
+            )
             .run(fields[5], payrollExpenseDescription({
               employee_name: fields[0],
               position: fields[2],
-            }), row.expense_id, 'business');
+            }), method, row.expense_id, 'business');
           if (!result.changes) throw new Error('The linked payroll expense could not be updated');
         }
       });
@@ -1906,7 +1984,26 @@ export function registerShopRoutes(app) {
         throw new Error('Payment date must be a valid date');
       const paymentMethod = required(req.body.payment_method, 'Payment method');
       const reference = opt(req.body.reference);
+      const amount = payNowAmount(req.body, row.amount);
+      const part = isPart(amount, row.amount);
+      const rest = restOf(amount, row.amount);
       const expenseId = transaction(() => {
+        if (part) {
+          // the rest of the salary stays to pay later, as its own pending entry
+          db.prepare(
+            `INSERT INTO payroll (employee_name, phone, position, period, payment_timing, amount, user_name, payment_method)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+          ).run(
+            row.employee_name,
+            row.phone,
+            row.position,
+            row.period,
+            `Rest of salary (part paid ${paidOn})`,
+            rest,
+            req.user.name,
+            paymentMethod,
+          );
+        }
         const expense = db
           .prepare(
             `INSERT INTO expenses
@@ -1915,19 +2012,23 @@ export function registerShopRoutes(app) {
           )
           .run(
             paidOn,
-            row.amount,
-            payrollExpenseDescription(row),
+            amount,
+            payrollExpenseDescription(row) + (part ? ' · part payment' : ''),
             paymentMethod,
             req.user.name,
           );
         db.prepare(
-          `UPDATE payroll SET status='paid', paid_on=?, payment_method=?, reference=?,
+          `UPDATE payroll SET status='paid', paid_on=?, payment_method=?, reference=?, amount=?,
             expense_id=?, updated_at=datetime('now','localtime') WHERE id=?`,
-        ).run(paidOn, paymentMethod, reference, expense.lastInsertRowid, row.id);
+        ).run(paidOn, paymentMethod, reference, amount, expense.lastInsertRowid, row.id);
         return expense.lastInsertRowid;
       });
-      logActivity(req.user, 'Paid payroll entry', `${row.employee_name}: ${row.amount}`);
-      res.json({ ok: true, expense_id: expenseId });
+      logActivity(
+        req.user,
+        'Paid payroll entry',
+        `${row.employee_name}: ${amount}${part ? ` of ${row.amount} (${rest} left to pay)` : ''}`,
+      );
+      res.json({ ok: true, expense_id: expenseId, rest: part ? rest : 0 });
     }),
   );
 
@@ -1942,7 +2043,7 @@ export function registerShopRoutes(app) {
         return res.status(409).json({ error: 'This payroll entry is not marked as paid' });
       transaction(() => {
         db.prepare(
-          `UPDATE payroll SET status='pending', paid_on=NULL, payment_method=NULL, reference=NULL,
+          `UPDATE payroll SET status='pending', paid_on=NULL, reference=NULL,
             expense_id=NULL, updated_at=datetime('now','localtime') WHERE id=?`,
         ).run(row.id);
         db.prepare('DELETE FROM expenses WHERE id=? AND scope=?').run(row.expense_id, 'business');
@@ -1961,10 +2062,80 @@ export function registerShopRoutes(app) {
       if (!row) return res.json({ ok: true });
       if (row.status === 'paid')
         return res.status(409).json({ error: 'Mark this payroll entry unpaid before deleting it' });
-      db.prepare('DELETE FROM payroll WHERE id=?').run(row.id);
-      logActivity(req.user, 'Deleted payroll entry', `${row.employee_name}: ${row.amount}`);
+      db.prepare(
+        `UPDATE payroll SET is_deleted=1, deleted_at=datetime('now','localtime'), deleted_by=?,
+          updated_at=datetime('now','localtime') WHERE id=?`,
+      ).run(req.user.name, row.id);
+      logActivity(
+        req.user,
+        'Deleted payroll entry',
+        `${row.employee_name}: ${row.amount} (${row.period})`,
+      );
       res.json({ ok: true });
     },
+  );
+
+  /* ---------- payroll: recently deleted salaries and M-expenses, restorable any time ---------- */
+  app.get('/api/payroll/deleted', feature('expenses'), perm('expenses', 'edit'), (req, res) => {
+    res.json({
+      payroll: db
+        .prepare(
+          `SELECT * FROM payroll WHERE is_deleted = 1
+           ORDER BY COALESCE(deleted_at, updated_at) DESC, id DESC`,
+        )
+        .all(),
+      m_expenses: db
+        .prepare(
+          `SELECT * FROM payroll_expenses WHERE is_deleted = 1
+           ORDER BY COALESCE(deleted_at, updated_at) DESC, id DESC`,
+        )
+        .all(),
+    });
+  });
+
+  app.post(
+    '/api/payroll/:id/restore',
+    feature('expenses'),
+    perm('expenses', 'edit'),
+    wrap((req, res) => {
+      const row = db
+        .prepare('SELECT * FROM payroll WHERE id = ? AND is_deleted = 1')
+        .get(req.params.id);
+      if (!row) return res.status(404).json({ error: 'This entry is not in Recently deleted' });
+      const twin = db
+        .prepare('SELECT * FROM payroll WHERE period = ? AND is_deleted = 0')
+        .all(row.period)
+        .find((r) => samePayrollEmployee(r, row) && Math.abs(r.amount - row.amount) < 0.01);
+      if (twin && !req.body?.force)
+        return res.status(409).json({
+          error: `${row.employee_name} already has ${row.amount} in payroll for ${row.period}.`,
+          duplicate: true,
+        });
+      db.prepare(
+        `UPDATE payroll SET is_deleted=0, deleted_at=NULL, deleted_by=NULL,
+          updated_at=datetime('now','localtime') WHERE id=?`,
+      ).run(row.id);
+      logActivity(req.user, 'Restored payroll entry', `${row.employee_name}: ${row.amount} (${row.period})`);
+      res.json({ ok: true, period: row.period });
+    }),
+  );
+
+  app.post(
+    '/api/payroll/m-expenses/:id/restore',
+    feature('expenses'),
+    perm('expenses', 'edit'),
+    wrap((req, res) => {
+      const row = db
+        .prepare('SELECT * FROM payroll_expenses WHERE id = ? AND is_deleted = 1')
+        .get(req.params.id);
+      if (!row) return res.status(404).json({ error: 'This M-expense is not in Recently deleted' });
+      db.prepare(
+        `UPDATE payroll_expenses SET is_deleted=0, deleted_at=NULL, deleted_by=NULL,
+          updated_at=datetime('now','localtime') WHERE id=?`,
+      ).run(row.id);
+      logActivity(req.user, 'Restored monthly payroll expense', `${row.description}: ${row.amount}`);
+      res.json({ ok: true, period: row.period });
+    }),
   );
 
   /* ---------- expenses: business (shop costs) and personal (admin only) ---------- */
@@ -2001,7 +2172,7 @@ export function registerShopRoutes(app) {
         db.prepare(
           'INSERT INTO expenses (spent_on, category, amount, description, payment_method, user_name, scope) VALUES (?, ?, ?, ?, ?, ?, ?)',
         ).run(...f, req.user.name, scope);
-        logActivity(req.user, `Added ${tag}expense`, `${f[1]}: ${f[2]}`);
+        logActivity(req.user, `Added ${tag}expense`, tag ? f[1] : `${f[1]}: ${f[2]}`);
         res.status(201).json({ ok: true });
       }),
     );
@@ -2038,7 +2209,7 @@ export function registerShopRoutes(app) {
             .status(409)
             .json({ error: 'Manage this payroll expense from the Payroll tab.' });
         db.prepare('DELETE FROM expenses WHERE id = ?').run(e.id);
-        logActivity(req.user, `Deleted ${tag}expense`, `${e.category}: ${e.amount}`);
+        logActivity(req.user, `Deleted ${tag}expense`, tag ? e.category : `${e.category}: ${e.amount}`);
       }
       res.json({ ok: true });
     });

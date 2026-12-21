@@ -367,7 +367,7 @@ export function salesReport(range, { showProfit = false, byStaff = false } = {})
 
 /** Admin-only: revenue, cost of goods, gross profit, expenses and net profit. */
 export function profitReport(range, { expenses: withExpenses = false } = {}) {
-  const s = salesReport(range, { showProfit: true });
+  const s = salesReport(range, { showProfit: true, byStaff: true });
   const timeline = s.timeline.map((b) => ({ ...b, expenses: 0 }));
   const byKey = Object.fromEntries(timeline.map((b) => [b.key, b]));
   let expenseRows = [];
@@ -411,8 +411,14 @@ export function profitReport(range, { expenses: withExpenses = false } = {}) {
       expenses: round(expensesTotal),
       netProfit: round(s.totals.profit - expensesTotal),
       transactions: s.totals.transactions,
+      itemsSold: s.totals.itemsSold,
+      received: s.totals.received,
+      onCredit: s.totals.onCredit,
+      discount: s.totals.discount,
       includesExpenses: withExpenses,
     },
+    byMethod: s.byMethod,
+    byStaff: s.byStaff,
     timeline: timeline.map((b) => ({
       ...b,
       expenses: round(b.expenses),

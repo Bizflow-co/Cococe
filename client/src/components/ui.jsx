@@ -5,7 +5,7 @@ export function Badge({ status }) {
   return <span className={`badge ${status}`}>{STATUS_LABEL[status] || status}</span>;
 }
 
-export function Modal({ title, onClose, wide, children }) {
+export function Modal({ title, onClose, wide, front = false, children }) {
   useEffect(() => {
     const onKey = (e) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', onKey);
@@ -13,7 +13,7 @@ export function Modal({ title, onClose, wide, children }) {
   }, [onClose]);
 
   return (
-    <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className={`overlay${front ? ' front' : ''}`} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div
         className={`modal ${wide ? 'wide' : ''}`}
         role="dialog"

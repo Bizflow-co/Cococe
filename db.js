@@ -593,6 +593,9 @@ addColumn('users', 'push_muted', 'TEXT');
 // the product: one from stock (item_id), or a name typed in for something not in stock
 addColumn('deposit_orders', 'item_id', 'INTEGER');
 addColumn('deposit_orders', 'product_name', 'TEXT');
+// Collected orders become a sale (stock out, receipt); the cash book skips that sale's money,
+// because the deposit and balance payments are already counted when they were paid.
+addColumn('deposit_orders', 'sale_id', 'INTEGER');
 
 // Credits given from stock: who gave it, and verification of the payment by an admin or accountant.
 // A credit sale only counts as a sale once its credit is fully paid AND verified (counted on the verification date).
@@ -636,9 +639,25 @@ db.exec(`CREATE TABLE IF NOT EXISTS shop_otps (
 addColumn('shop_otps', 'wamid', 'TEXT'); // WhatsApp message id of the last code
 addColumn('shop_otps', 'failed', 'TEXT');
 addColumn('shop_otps', 'channel', "TEXT NOT NULL DEFAULT 'whatsapp'"); // email | whatsapp
+// Staff / admin 2-step sign-in (staff-codes.js): the 6-digit codes emailed after the password,
+// and the browsers a person chose to trust for 30 days (only hashes are kept).
+db.exec(`CREATE TABLE IF NOT EXISTS staff_otps (
+  ticket_hash TEXT PRIMARY KEY,
+  user_id     INTEGER NOT NULL,
+  code_hash   TEXT NOT NULL,
+  expires_at  INTEGER NOT NULL,
+  attempts    INTEGER NOT NULL DEFAULT 0,
+  sends       INTEGER NOT NULL DEFAULT 1,
+  last_sent   INTEGER NOT NULL
+)`);
+db.exec(`CREATE TABLE IF NOT EXISTS staff_devices (
+  token_hash TEXT PRIMARY KEY,
+  user_id    INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL
+)`);
 // Cash book (cashbook.js): which account money went through, owner money / transfers, daily counts
 addColumn('payments', 'method', 'TEXT'); // payment method of a credit / loan payment
-addColumn('debts', 'method', 'TEXT'); // how money lent (credit) or borrowed (loan) moved: Cash, MOMO CODE, BK…
+addColumn('payments', 'created_at', 'TEXT'); // when the payment was recorded (local time)
 addColumn('purchases', 'payment_method', 'TEXT'); // how the supplier was paid
 db.exec(`CREATE TABLE IF NOT EXISTS cash_moves (
   id         INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -666,6 +685,12 @@ addColumn('payroll_expenses', 'period', "TEXT NOT NULL DEFAULT ''");
 addColumn('payroll_expenses', 'date_timing', "TEXT NOT NULL DEFAULT ''");
 addColumn('payroll_expenses', 'template_key', 'TEXT');
 addColumn('payroll_expenses', 'is_deleted', 'INTEGER NOT NULL DEFAULT 0');
+addColumn('payroll_expenses', 'deleted_at', 'TEXT');
+// Deleted salary entries are hidden, not removed, so they can be restored from Payroll.
+addColumn('payroll', 'is_deleted', 'INTEGER NOT NULL DEFAULT 0');
+addColumn('payroll', 'deleted_at', 'TEXT');
+addColumn('payroll', 'deleted_by', 'TEXT');
+addColumn('payroll_expenses', 'deleted_by', 'TEXT');
 db.exec(`
   UPDATE payroll_expenses
   SET period = substr(spent_on, 1, 7)
@@ -675,6 +700,38 @@ db.exec(`
   WHERE date_timing = '';
   CREATE UNIQUE INDEX IF NOT EXISTS idx_payroll_expenses_template
     ON payroll_expenses(period, template_key) WHERE template_key IS NOT NULL;
+`);
+
+// A sign-in opens on Sales; the dashboard and analytics open only after the password is typed again
+// (each time one is opened; the app locks it again on leaving). 1 = open right now in this session.
+addColumn('sessions', 'unlocked', 'INTEGER NOT NULL DEFAULT 0');
+
+db.exec(`
+  -- Reminders sent to customers (debts, orders with a deposit, after-sale follow-ups): who, how, when.
+  -- kind: credit | deposit | followup; ref: the debt id, the order id, or the phone number (follow-ups)
+  CREATE TABLE IF NOT EXISTS reminder_log (
+    id        INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind      TEXT NOT NULL,
+    ref       TEXT NOT NULL,
+    channel   TEXT NOT NULL, -- whatsapp | email | auto-email | done
+    user_name TEXT,
+    sent_at   TEXT DEFAULT (datetime('now','localtime'))
+  );
+  CREATE INDEX IF NOT EXISTS idx_reminder_log_ref ON reminder_log(kind, ref);
+
+  -- Product reviews left on the online store; shown only once the shop approves them.
+  CREATE TABLE IF NOT EXISTS product_reviews (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    stock_id   INTEGER NOT NULL,
+    name       TEXT NOT NULL,
+    rating     INTEGER NOT NULL CHECK (rating BETWEEN 1 AND 5),
+    comment    TEXT,
+    status     TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','approved','hidden')),
+    reply      TEXT,
+    account_id INTEGER,
+    created_at TEXT DEFAULT (datetime('now','localtime'))
+  );
+  CREATE INDEX IF NOT EXISTS idx_product_reviews_stock ON product_reviews(stock_id, status);
 `);
 
 // Staff type (accountant | seller | technician) — a label + permission preset; role stays admin/staff.
@@ -829,6 +886,15 @@ addColumn('debts', 'product', 'TEXT');
 addColumn('debts', 'specs', 'TEXT');
 addColumn('debts', 'qty', 'REAL'); // how many units of the product
 addColumn('debts', 'stock_id', 'INTEGER'); // the stock item the loaned product went into
+// Money lent (credit) / borrowed (loan): which account the money left or arrived in (cash book).
+addColumn('debts', 'payment_method', 'TEXT');
+// this used to be kept in debts.method: move it over, so older loans and credits keep their account
+addColumn('debts', 'method', 'TEXT');
+db.exec(
+  'UPDATE debts SET payment_method = COALESCE(payment_method, method), method = NULL WHERE method IS NOT NULL',
+);
+// receipt of the sale a credit came from, kept when that sale record is gone
+addColumn('debts', 'sale_receipt', 'TEXT');
 
 db.exec(`
   -- Daily plan / calendar entries for the admin's personal workspace.
@@ -845,6 +911,8 @@ db.exec(`
   );
   CREATE INDEX IF NOT EXISTS idx_plans_day ON plans(user_id, day);
 `);
+// Collected orders become a sale (stock out, receipt); the cash book skips that sale's money,
+// because the deposit and balance payments are already counted when they were paid.
 
 /**
  * Optional features the admin switches on in Settings. All start OFF.
@@ -980,15 +1048,21 @@ export function listDebts(kind, scope = 'business') {
     FROM debts d LEFT JOIN payments p ON p.debt_id = d.id
     WHERE d.kind = ? AND COALESCE(d.scope, 'business') = ?
     GROUP BY d.id
-    ORDER BY ${
-      // credits: newest first; loans: by due date
-      kind === 'credit' ? 'd.start_date DESC, d.id DESC' : 'd.due_date ASC'
-    }
+    ORDER BY d.start_date DESC, d.id DESC -- newest first
   `,
     )
     .all(kind, scope);
-  return rows.map(decorateDebt);
+  // Fully paid credits and loans go to the bottom; the open ones keep the order above.
+  return rows
+    .map(decorateDebt)
+    .sort((a, b) => (a.status === 'paid' ? 1 : 0) - (b.status === 'paid' ? 1 : 0));
 }
+
+/**
+ * Personal records never show in business screens: this splits the activity log and the recently
+ * deleted list ("Added personal expense", "Restored" of a personal record...) between the two.
+ */
+export const PERSONAL_LOG = `(action LIKE '%personal%' OR (action = 'Restored' AND details LIKE '%personal %'))`;
 
 export function getDebt(id) {
   const row = db
@@ -1078,4 +1152,56 @@ if (getSetting('brands_seeded') !== '1') {
   ])
     add.run(b);
   setSetting('brands_seeded', '1');
+}
+
+// Installment payments used to keep their payment method only in the note ("MOMO CODE · ...").
+// Copy it into payments.method once, so the cash book and dashboard put them in the right account.
+if (!getSetting('installment_methods_backfilled')) {
+  const known = (getSetting('payment_methods') || 'Cash, MOMO CODE, BK Transfer, BPR Transfer')
+    .split(',')
+    .map((m) => m.trim())
+    .filter(Boolean);
+  const fix = db.prepare('UPDATE payments SET method = ? WHERE id = ?');
+  for (const p of db.prepare("SELECT id, note FROM payments WHERE method IS NULL AND note IS NOT NULL").all()) {
+    const head = p.note.split(' · ')[0].trim().toLowerCase();
+    const m = known.find((k) => k.toLowerCase() === head);
+    if (m) fix.run(m, p.id);
+  }
+  setSetting('installment_methods_backfilled', '1');
+}
+
+// Credit / loan payments did not keep the time they were recorded, but the activity log did.
+// Copy it once, only where exactly one payment and one log line match (person, amount, who, day).
+if (!getSetting('payment_times_backfilled')) {
+  const logs = new Map();
+  for (const a of db
+    .prepare(
+      `SELECT user_name, action, details, at FROM activity
+       WHERE action IN ('Recorded credit payment', 'Recorded loan payment', 'Installment payment')`,
+    )
+    .all()) {
+    const key = [
+      a.user_name,
+      a.at.slice(0, 10),
+      a.action === 'Recorded loan payment' ? 'loan' : 'credit',
+      (a.details || '').replace(/ \(fully paid.*\)$/, '').replace(/^INS-\d+ /, ''),
+    ].join('|');
+    logs.set(key, [...(logs.get(key) || []), a.at]);
+  }
+  const groups = new Map();
+  for (const p of db
+    .prepare(
+      `SELECT p.id, p.amount, p.paid_on, p.user_name, d.kind, d.person FROM payments p
+       JOIN debts d ON d.id = p.debt_id WHERE p.created_at IS NULL`,
+    )
+    .all()) {
+    const key = [p.user_name, p.paid_on, p.kind, `${p.person}: ${p.amount}`].join('|');
+    groups.set(key, [...(groups.get(key) || []), p.id]);
+  }
+  const fix = db.prepare('UPDATE payments SET created_at = ? WHERE id = ?');
+  for (const [key, ids] of groups) {
+    const at = logs.get(key);
+    if (ids.length === 1 && at?.length === 1) fix.run(at[0], ids[0]);
+  }
+  setSetting('payment_times_backfilled', '1');
 }

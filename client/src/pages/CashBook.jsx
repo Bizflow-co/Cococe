@@ -101,7 +101,9 @@ export default function CashBook({ date }) {
           <div className="top">
             <span className="label">Opening</span>
           </div>
-          <div className="value">{money(a.opening)}</div>
+          <div className="value" style={{ color: a.opening < 0 ? '#ef4444' : undefined }}>
+            {money(a.opening)}
+          </div>
           <div className="note">
             {c.is_start_day ? 'Starting cash (Settings)' : `Closing of ${fmtDay(c.prev_day)}`}
           </div>
@@ -179,7 +181,7 @@ export default function CashBook({ date }) {
               total={a.difference}
             />
           )}
-          {c.started && (
+          {c.started && c.can_count && (
             <button className="small" onClick={count} style={{ marginTop: 8, alignSelf: 'flex-start' }}>
               <Calculator /> {a.counted === null ? 'Count the cash' : 'Change count'}
             </button>

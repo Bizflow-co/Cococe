@@ -366,7 +366,7 @@
 }
 
 /* when printing, fill the A4 page so the contact footer sits at the bottom (like the PDF);
-   a little under the 273 mm printable height so it never spills onto a second page */
+   a little under the 297 mm page height so it never spills onto a second page */
 body.print-frame .invoice.mxdoc {
-  min-height: 268mm;
+  min-height: 292mm; /* 268 mm of content + the 12 mm top and bottom white space */
 }

@@ -12,7 +12,7 @@ import {
   Clock,
   Sparkles,
 } from 'lucide-react';
-import { api, canEdit, isAdmin, todayStr, useApp, canDelete } from '../lib.js';
+import { api, canDelete, canEdit, isAdmin, todayStr, useApp } from '../lib.js';
 import { Modal } from '../components/ui.jsx';
 import { QcChecklist, SignOff } from '../components/workshopKit.jsx';
 import { askConfirm } from '../dialog.jsx';

@@ -30,6 +30,8 @@ const IN = [
   ['deposit', 'Order deposits'],
   ['loan_received', 'Money borrowed'],
   ['owner_in', 'Owner adds'],
+  ['transfer', 'Moved from other accounts'],
+  ['income', 'Income'], // personal workspace
 ];
 const OUT = [
   ['expense', 'Expenses'],
@@ -38,6 +40,7 @@ const OUT = [
   ['credit_given', 'Money lent'],
   ['deposit_refund', 'Order refunds'],
   ['owner_out', 'Owner takes'],
+  ['transfer', 'Moved to other accounts'],
 ];
 
 /** The parts of the day's money in (side 'in') or out ('out'), from the cash book's by_kind. */

@@ -58,6 +58,7 @@ import { SignInPage, AccountPage, OrderManage, OrderTracker, accountApi } from '
 import StoreAssistant from './StoreAssistant.jsx';
 import { DepositOrderPage, DepositSlipPage } from './StoreDeposit.jsx';
 import { track, gaItem } from '../analytics.js';
+import StoreReviews, { Stars } from './StoreReviews.jsx';
 
 /* =====================================================================
    Public online store (marketplace layout). It is the site's front page;
@@ -77,7 +78,7 @@ function readRoute() {
   if (path === '/order-deposit') return { page: 'deposit' };
   const ds = path.match(/^\/deposit\/(DS-\d+)$/);
   if (ds) return { page: 'depositslip', no: ds[1], token: new URLSearchParams(location.search).get('t') || '' };
-  if (path === '/signin') return { page: 'signin', next: new URLSearchParams(location.search).get('next') || '' };
+  if (path === '/signin' || path === '/login') return { page: 'signin', next: new URLSearchParams(location.search).get('next') || '' };
   const ao = path.match(/^\/account\/orders\/(WEB-\d+)$/);
   if (ao) return { page: 'account', section: 'orders', no: ao[1] };
   const acc = path.match(/^\/account(?:\/(orders|tracking|profile|notifications|payments))?$/);
@@ -1635,7 +1636,12 @@ function ProductPage(props) {
     ['specs', 'Specifications'],
     p.description && ['desc', 'Description'],
     ['warranty', 'Warranty'],
+    ['reviews', `Reviews${p.rating ? ` (${p.rating.count})` : ''}`],
   ].filter(Boolean);
+  const showReviews = () => {
+    setTab('reviews');
+    document.getElementById('st-details')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
 
   return (
     <div className="st-wrap cc-pdp">
@@ -1668,6 +1674,11 @@ function ProductPage(props) {
           <p className="cc-pdp-sub">
             <StockLine p={p} />
             {p.sold > 0 && <span>{p.sold} sold recently</span>}
+            {p.rating && (
+              <a href="#st-details" onClick={(e) => { e.preventDefault(); showReviews(); }}>
+                <Stars value={p.rating.avg} size={13} /> {p.rating.avg.toFixed(1)} ({p.rating.count})
+              </a>
+            )}
           </p>
           <Price p={p} money={money} showUsd={showUsd} big />
 
@@ -1759,7 +1770,7 @@ function ProductPage(props) {
         </div>
       </div>
 
-      <section className="cc-details">
+      <section className="cc-details" id="st-details">
         <div className="cc-tabs" role="tablist">
           {tabs.map(([k, label]) => (
             <button
@@ -1775,6 +1786,7 @@ function ProductPage(props) {
         </div>
         <div className="cc-tab-body" role="tabpanel">
           {tab === 'desc' && <p className="st-desc">{p.description}</p>}
+          {tab === 'reviews' && <StoreReviews productId={p.id} />}
           {tab === 'specs' && (
             <>
               {bullets.length > 0 && (

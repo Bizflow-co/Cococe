@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Plus, Pencil, Trash2, Search } from 'lucide-react';
-import { api, canEdit, todayStr, useApp, canDelete } from '../lib.js';
+import { api, canDelete, canEdit, paymentMethods, todayStr, useApp } from '../lib.js';
 import { Badge, Empty, FormModal, Modal } from '../components/ui.jsx';
+import ProductSearch from '../components/ProductSearch.jsx';
 import { askConfirm, showAlert } from '../dialog.jsx';
 
 const SUPPLIER_FIELDS = [
@@ -12,8 +13,11 @@ const SUPPLIER_FIELDS = [
   { name: 'notes', label: 'Notes', type: 'textarea', full: true },
 ];
 
+/** How the money paid at purchase time left; nothing when all of it is still owed. */
+const paidWith = (p) => (p.paid > 0 ? p.payment_method || 'Cash' : '—');
+
 export default function Purchases({ intent }) {
-  const { me, money, toast, refresh } = useApp();
+  const { me, money, toast, refresh, shop } = useApp();
   const edit = canEdit(me, 'suppliers');
   const [tab, setTab] = useState('purchases');
   const [purchases, setPurchases] = useState([]);
@@ -117,6 +121,7 @@ export default function Purchases({ intent }) {
                 <th className="num">Items</th>
                 <th className="num">Total</th>
                 <th className="num">Paid</th>
+                <th>Paid with</th>
                 <th className="num">Still owed</th>
                 <th>By</th>
                 {edit && <th></th>}
@@ -124,7 +129,7 @@ export default function Purchases({ intent }) {
             </thead>
             <tbody>
               {purchases.filter((p) => match(p.ref_no, p.supplier_name)).length === 0 && (
-                <Empty cols={edit ? 9 : 8}>No purchases recorded yet.</Empty>
+                <Empty cols={edit ? 10 : 9}>No purchases recorded yet.</Empty>
               )}
               {purchases
                 .filter((p) => match(p.ref_no, p.supplier_name))
@@ -138,6 +143,7 @@ export default function Purchases({ intent }) {
                     <td className="num">{p.items_count}</td>
                     <td className="num">{money(p.total)}</td>
                     <td className="num">{money(p.paid)}</td>
+                    <td>{paidWith(p)}</td>
                     <td className={`num ${p.balance > 0 ? 'neg' : ''}`}>{money(p.balance)}</td>
                     <td>{p.user_name}</td>
                     {edit && (
@@ -153,6 +159,18 @@ export default function Purchases({ intent }) {
                               fields: [
                                 { name: 'ref_no', label: 'Reference' },
                                 { name: 'purchase_date', label: 'Date', type: 'date', required: true },
+                                ...(p.paid > 0
+                                  ? [
+                                      {
+                                        name: 'payment_method',
+                                        label: 'Paid with',
+                                        type: 'select',
+                                        options: [...new Set([p.payment_method || 'Cash', ...paymentMethods(shop)])].map(
+                                          (m) => [m, m],
+                                        ),
+                                      },
+                                    ]
+                                  : []),
                                 { name: 'note', label: 'Note', type: 'textarea', full: true },
                               ],
                               initial: p,
@@ -263,7 +281,7 @@ export default function Purchases({ intent }) {
           onClose={() => setCreating(false)}
           onSaved={() => {
             setCreating(false);
-            toast('Purchase recorded. Stock updated.');
+            toast('Purchase recorded');
             load();
             refresh();
           }}
@@ -275,15 +293,19 @@ export default function Purchases({ intent }) {
 }
 
 function NewPurchase({ suppliers, onClose, onSaved }) {
-  const { money, feature } = useApp();
+  const { me, money, feature, shop } = useApp();
+  const methods = paymentMethods(shop);
   const [catalog, setCatalog] = useState([]);
-  const [supplierId, setSupplierId] = useState(suppliers[0]?.id ? String(suppliers[0].id) : 'new');
+  const [pickedSupplier, setSupplierId] = useState('');
+  // the first supplier until another is picked (the list may still be loading when this opens)
+  const supplierId = pickedSupplier || String(suppliers[0]?.id || 'new');
   const [supplierName, setSupplierName] = useState('');
-  const [lines, setLines] = useState([{ item_id: '', qty: 1, unit_cost: '', serials: '' }]);
+  const [lines, setLines] = useState([]);
   const [form, setForm] = useState({
     purchase_date: todayStr(),
     ref_no: '',
     paid: '',
+    payment_method: '',
     due_date: '',
     note: '',
   });
@@ -296,7 +318,7 @@ function NewPurchase({ suppliers, onClose, onSaved }) {
       .catch(() => {});
   }, []);
   const item = (id) => catalog.find((c) => String(c.id) === String(id));
-  const tracks = (id) => feature('serials') && item(id)?.track_serials;
+  const tracks = (id) => Boolean(feature('serials') && item(id)?.track_serials);
   const qtyOf = (l) =>
     tracks(l.item_id)
       ? l.serials
@@ -309,10 +331,29 @@ function NewPurchase({ suppliers, onClose, onSaved }) {
   const balance = Math.max(0, total - paidNum);
   const setLine = (i, patch) =>
     setLines((ls) => ls.map((l, j) => (j === i ? { ...l, ...patch } : l)));
+  /** Adds a product to the list; picking one that is already there adds one more of it. */
+  const addProduct = (id) =>
+    setLines((ls) => {
+      const at = ls.findIndex((l) => String(l.item_id) === id);
+      if (at < 0) return [...ls, { item_id: id, qty: 1, unit_cost: item(id)?.cost_price ?? '', serials: '' }];
+      return tracks(id) ? ls : ls.map((l, j) => (j === at ? { ...l, qty: (Number(l.qty) || 0) + 1 } : l));
+    });
+  /** A product typed in by hand: it isn't in stock (it can be put there with its tick box). */
+  const addCustom = (name = '') =>
+    setLines((ls) => [
+      ...ls,
+      { key: `c${Date.now()}-${ls.length}`, custom: true, name, qty: 1, unit_cost: '', to_stock: false, unit_price: '' },
+    ]);
+  const close = async () => {
+    if (lines.length && !(await askConfirm('Close without saving this purchase? The products you added will be lost.')))
+      return;
+    onClose();
+  };
   const setF = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
   async function save(e) {
     e.preventDefault();
+    if (!lines.length) return setError('Add at least one product.');
     setError('');
     setBusy(true);
     try {
@@ -322,14 +363,22 @@ function NewPurchase({ suppliers, onClose, onSaved }) {
           ...form,
           supplier_id: supplierId === 'new' ? null : Number(supplierId),
           supplier_name: supplierName,
-          items: lines
-            .filter((l) => l.item_id)
-            .map((l) => ({
-              item_id: Number(l.item_id),
-              qty: Number(l.qty),
-              unit_cost: Number(l.unit_cost),
-              serials: l.serials,
-            })),
+          items: lines.map((l) =>
+            l.custom
+              ? {
+                  name: l.name,
+                  qty: Number(l.qty),
+                  unit_cost: Number(l.unit_cost),
+                  to_stock: l.to_stock,
+                  unit_price: l.unit_price,
+                }
+              : {
+                  item_id: Number(l.item_id),
+                  qty: Number(l.qty),
+                  unit_cost: Number(l.unit_cost),
+                  serials: l.serials,
+                },
+          ),
         },
       });
       onSaved();
@@ -340,10 +389,10 @@ function NewPurchase({ suppliers, onClose, onSaved }) {
   }
 
   return (
-    <Modal wide title="Record purchase" onClose={onClose}>
+    <Modal wide title="Record purchase" onClose={close}>
       <form onSubmit={save}>
         <p className="hint">
-          Stock goes up and the buying price is updated. If you don't pay in full, the balance is
+          Products from your stock go up in quantity and their buying price is updated. If you don't pay in full, the balance is
           added to <b>Loans</b>.
         </p>
         <div className="grid2">
@@ -385,99 +434,132 @@ function NewPurchase({ suppliers, onClose, onSaved }) {
         </div>
 
         <h3 className="section-title" style={{ margin: '12px 0 4px' }}>
-          Items
+          Products
         </h3>
-        {lines.map((l, i) => (
-          <div
-            key={i}
-            className="grid2"
-            style={{ gridTemplateColumns: '2fr 1fr 1fr auto', alignItems: 'end', gap: '0 10px' }}
-          >
-            <label>
-              Product
-              <select
-                required
-                value={l.item_id}
-                onChange={(e) =>
-                  setLine(i, {
-                    item_id: e.target.value,
-                    unit_cost: item(e.target.value)?.cost_price ?? l.unit_cost,
-                  })
-                }
-              >
-                <option value="">Choose…</option>
-                {catalog.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                    {c.brand ? ` · ${c.brand}` : ''}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {tracks(l.item_id) ? (
-              <label>
-                Units <input disabled value={qtyOf(l)} />
-              </label>
-            ) : (
-              <label>
-                Quantity{' '}
-                <input
-                  type="number"
-                  min="0.0001"
-                  step="any"
-                  required
-                  value={l.qty}
-                  onChange={(e) => setLine(i, { qty: e.target.value })}
-                />
-              </label>
-            )}
-            <label>
-              Cost each{' '}
-              <input
-                type="number"
-                min="0"
-                step="any"
-                required
-                value={l.unit_cost}
-                onChange={(e) => setLine(i, { unit_cost: e.target.value })}
-              />
-            </label>
-            <button
-              type="button"
-              className="small ghost danger"
-              style={{ marginBottom: 14 }}
-              onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))}
-              disabled={lines.length === 1}
-              aria-label="Remove line"
-            >
-              <Trash2 />
-            </button>
-            {tracks(l.item_id) && (
-              <label style={{ gridColumn: '1 / -1', marginTop: 0 }}>
-                Serial numbers (one per line) *
-                <textarea
-                  rows={3}
-                  required
-                  value={l.serials}
-                  onChange={(e) => setLine(i, { serials: e.target.value })}
-                />
-              </label>
-            )}
+        {/* Enter picks a product here; it must not save the purchase */}
+        <div onKeyDown={(e) => e.key === 'Enter' && e.preventDefault()}>
+          <ProductSearch
+            catalog={catalog}
+            value=""
+            onPick={addProduct}
+            onCustom={addCustom}
+            placeholder="Search a product to add… add as many as you need"
+          />
+        </div>
+        <div className="buy-custom">
+          <button type="button" className="small" onClick={() => addCustom()}>
+            <Plus />
+            Add custom product
+          </button>
+          <span className="hint">For something that is not in your stock.</span>
+        </div>
+        {lines.length > 0 && (
+          <div className="buy-lines">
+            <div className="buy-line head" aria-hidden="true">
+              <span>Product</span>
+              <span>Quantity</span>
+              <span>Cost each</span>
+              <span className="num">Total</span>
+              <span />
+            </div>
+            {lines.map((l, i) => {
+              const name = (l.custom ? l.name.trim() : item(l.item_id)?.name) || 'Product';
+              return (
+                <div key={l.key || l.item_id} className="buy-line">
+                  {l.custom ? (
+                    <input
+                      className="buy-name"
+                      required
+                      autoFocus={!l.name}
+                      maxLength={200}
+                      placeholder="Product name"
+                      aria-label="Name of the custom product"
+                      value={l.name}
+                      onChange={(e) => setLine(i, { name: e.target.value })}
+                    />
+                  ) : (
+                    <b>{name}</b>
+                  )}
+                  {tracks(l.item_id) ? (
+                    <input disabled value={qtyOf(l)} aria-label={`Quantity of ${name}, from its serial numbers`} />
+                  ) : (
+                    <input
+                      type="number"
+                      min="0.0001"
+                      step="any"
+                      required
+                      placeholder="Quantity"
+                      aria-label={`Quantity of ${name}`}
+                      value={l.qty}
+                      onChange={(e) => setLine(i, { qty: e.target.value })}
+                    />
+                  )}
+                  <input
+                    type="number"
+                    min="0"
+                    step="any"
+                    required
+                    placeholder="Cost each"
+                    aria-label={`Cost of one ${name}`}
+                    value={l.unit_cost}
+                    onChange={(e) => setLine(i, { unit_cost: e.target.value })}
+                  />
+                  <span className="num">{money(qtyOf(l) * (Number(l.unit_cost) || 0))}</span>
+                  <button
+                    type="button"
+                    className="small ghost danger"
+                    onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))}
+                    aria-label={`Remove ${name}`}
+                    title="Remove"
+                  >
+                    <Trash2 />
+                  </button>
+                  {l.custom && (
+                    <div className="buy-extra">
+                      {canEdit(me, 'stock') ? (
+                        <label className="check">
+                          <input
+                            type="checkbox"
+                            checked={l.to_stock}
+                            onChange={(e) => setLine(i, { to_stock: e.target.checked })}
+                          />
+                          Also add it to my Stock
+                        </label>
+                      ) : (
+                        <span className="hint">Not added to stock</span>
+                      )}
+                      {l.to_stock && (
+                        <label className="check">
+                          Selling price *
+                          <input
+                            type="number"
+                            min="0.01"
+                            step="any"
+                            required
+                            aria-label={`Selling price of ${name}`}
+                            value={l.unit_price}
+                            onChange={(e) => setLine(i, { unit_price: e.target.value })}
+                          />
+                        </label>
+                      )}
+                    </div>
+                  )}
+                  {tracks(l.item_id) && (
+                    <label className="buy-serials">
+                      Serial numbers of {name} (one per line) *
+                      <textarea
+                        rows={3}
+                        required
+                        value={l.serials}
+                        onChange={(e) => setLine(i, { serials: e.target.value })}
+                      />
+                    </label>
+                  )}
+                </div>
+              );
+            })}
           </div>
-        ))}
-        <button
-          type="button"
-          className="small"
-          onClick={() =>
-            setLines((ls) => [...ls, { item_id: '', qty: 1, unit_cost: '', serials: '' }])
-          }
-        >
-          <Plus />
-          Add line
-        </button>
-        <p className="hint" style={{ marginTop: 8 }}>
-          Product not listed? Add it in <b>Stock</b> first (quantity 0).
-        </p>
+        )}
 
         <div className="grid2">
           <label>
@@ -491,6 +573,19 @@ function NewPurchase({ suppliers, onClose, onSaved }) {
               onChange={setF('paid')}
             />
           </label>
+          {(paidNum > 0 || total === 0) && (
+            <label>
+              Paid with *
+              <select required value={form.payment_method} onChange={setF('payment_method')}>
+                <option value="">Choose…</option>
+                {methods.map((m) => (
+                  <option key={m} value={m}>
+                    {m}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           {balance > 0 && (
             <label>
               Pay balance by *{' '}
@@ -502,7 +597,9 @@ function NewPurchase({ suppliers, onClose, onSaved }) {
           </label>
         </div>
         <div className="sum-row total">
-          <span>Total</span>
+          <span>
+            Total · {lines.length} product{lines.length === 1 ? '' : 's'}
+          </span>
           <span>{money(total)}</span>
         </div>
         {balance > 0 && (
@@ -513,7 +610,7 @@ function NewPurchase({ suppliers, onClose, onSaved }) {
         )}
         <p className="error">{error}</p>
         <div className="row end">
-          <button type="button" onClick={onClose}>
+          <button type="button" onClick={close}>
             Cancel
           </button>
           <button className="primary" disabled={busy}>
@@ -537,7 +634,8 @@ function PurchaseDetail({ id, onClose }) {
   return (
     <Modal wide title={`Purchase ${p.ref_no}`} onClose={onClose}>
       <p className="hint">
-        {p.supplier_name} · {p.purchase_date} · recorded by {p.user_name}
+        {p.supplier_name} · {p.purchase_date}
+        {p.paid > 0 ? ` · paid with ${paidWith(p)}` : ''} · recorded by {p.user_name}
         {p.note ? ` · ${p.note}` : ''}
       </p>
       <div className="table-wrap">
@@ -554,7 +652,10 @@ function PurchaseDetail({ id, onClose }) {
           <tbody>
             {p.items.map((i) => (
               <tr key={i.id}>
-                <td>{i.name}</td>
+                <td>
+                  {i.name}
+                  {!i.item_id && <span className="sub">Not from stock</span>}
+                </td>
                 <td className="num">{i.qty}</td>
                 <td className="num">{money(i.unit_cost)}</td>
                 <td className="num">{money(i.qty * i.unit_cost)}</td>

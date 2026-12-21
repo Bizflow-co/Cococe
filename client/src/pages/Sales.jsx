@@ -11,8 +11,13 @@ import {
   FileText,
   Printer,
   Pencil,
+  ShoppingBag,
+  Wallet,
+  HandCoins,
+  Package,
+  Gift,
 } from 'lucide-react';
-import { api, canDelete, canEdit, isAdmin, todayStr, useApp, CONDITION_LABEL } from '../lib.js';
+import { api, canDelete, canEdit, todayStr, useApp, CONDITION_LABEL } from '../lib.js';
 import { Badge, Empty, FormModal, Modal } from '../components/ui.jsx';
 import Receipt from '../components/Receipt.jsx';
 import { printList, esc } from '../printList.js';
@@ -82,7 +87,8 @@ function PointOfSale({ fromProforma }) {
   const [paid, setPaid] = useState('');
   const [due, setDue] = useState('');
   const [note, setNote] = useState('');
-  const [picking, setPicking] = useState(null);
+  const [picking, setPicking] = useState(null); // { item, included } while choosing serial numbers
+  const [addingIncluded, setAddingIncluded] = useState(false);
   const [addingTrade, setAddingTrade] = useState(false);
   const brandNames = useBrandNames();
   const [receipt, setReceipt] = useState(null);
@@ -145,14 +151,17 @@ function PointOfSale({ fromProforma }) {
     () => [...new Set(catalog.map((c) => c.category).filter(Boolean))].sort(),
     [catalog],
   );
-  const shown = catalog.filter(
-    (p) =>
-      (!cat || p.category === cat) &&
-      (!q ||
-        [p.name, p.brand, p.model, p.sku, p.category].some((x) =>
-          (x || '').toLowerCase().includes(q.toLowerCase()),
-        )),
-  );
+  // every word typed must appear somewhere: "hp 840 i5" finds "HP EliteBook 840 G5, Core i5"
+  const searchText = (p) =>
+    [p.name, p.brand, p.model, p.sku, p.barcode, p.category, p.specs]
+      .filter(Boolean)
+      .join(' ')
+      .toLowerCase();
+  const matches = (p, text) => {
+    const has = searchText(p);
+    return text.toLowerCase().split(/\s+/).filter(Boolean).every((w) => has.includes(w));
+  };
+  const shown = catalog.filter((p) => (!cat || p.category === cat) && matches(p, q));
 
   const inCart = (id) =>
     cart
@@ -160,23 +169,36 @@ function PointOfSale({ fromProforma }) {
       .reduce((t, l) => t + (l.serials ? l.serials.length : Number(l.qty) || 0), 0);
   const tracks = (item) => feature('serials') && item.track_serials;
 
-  function addProduct(item) {
-    if (tracks(item)) return setPicking(item);
+  // The same product can be on a sale twice: one the customer pays for and one included in the package.
+  const sameLine = (l, item, included) => l.item.id === item.id && Boolean(l.included) === included;
+  const priceOf = (item, included) =>
+    included ? { price: 0, included: true, fullPrice: item.unit_price } : { price: item.unit_price };
+
+  function addProduct(item, included = false) {
+    if (tracks(item)) {
+      setAddingIncluded(false);
+      return setPicking({ item, included });
+    }
     setCart((c) => {
-      const existing = c.find((l) => l.item.id === item.id && !l.serials);
+      const existing = c.find((l) => sameLine(l, item, included) && !l.serials);
       if (existing) return c.map((l) => (l === existing ? { ...l, qty: Number(l.qty) + 1 } : l));
-      return [...c, { key: `${item.id}-${Date.now()}`, item, qty: 1, price: item.unit_price }];
+      return [...c, { key: `${item.id}-${included ? 'i' : ''}${Date.now()}`, item, qty: 1, ...priceOf(item, included) }];
     });
   }
 
-  function addSerials(item, chosen) {
+  function addSerials(item, chosen, included) {
     setCart((c) => {
-      const existing = c.find((l) => l.item.id === item.id && l.serials);
+      const existing = c.find((l) => sameLine(l, item, included) && l.serials);
       if (existing)
         return c.map((l) => (l === existing ? { ...l, serials: [...l.serials, ...chosen] } : l));
       return [
         ...c,
-        { key: `${item.id}-${Date.now()}`, item, serials: chosen, price: item.unit_price },
+        {
+          key: `${item.id}-${included ? 'i' : ''}${Date.now()}`,
+          item,
+          serials: chosen,
+          ...priceOf(item, included),
+        },
       ];
     });
     setPicking(null);
@@ -184,6 +206,15 @@ function PointOfSale({ fromProforma }) {
 
   const updateLine = (key, patch) =>
     setCart((c) => c.map((l) => (l.key === key ? { ...l, ...patch } : l)));
+  /** Included in the package (a mouse with the laptop): nothing to pay, no price shown; press again to charge. */
+  const isFree = (l) => l.price !== '' && Number(l.price) === 0;
+  const toggleIncluded = (l) =>
+    updateLine(
+      l.key,
+      l.included
+        ? { included: false, price: l.fullPrice || l.item.unit_price }
+        : { included: true, price: 0, fullPrice: l.price },
+    );
   const removeLine = (key) => setCart((c) => c.filter((l) => l.key !== key));
   const removeSerial = (key, id) =>
     setCart((c) =>
@@ -267,9 +298,18 @@ function PointOfSale({ fromProforma }) {
             <Search />
             <input
               type="search"
-              placeholder="Search product, brand, model…"
+              placeholder="Search product, brand, model, specs…"
               value={q}
               onChange={(e) => setQ(e.target.value)}
+              onKeyDown={(e) => {
+                // one product found: Enter adds it to the sale (handy with a barcode scanner)
+                if (e.key !== 'Enter' || shown.length !== 1) return;
+                e.preventDefault();
+                if (shown[0].quantity - inCart(shown[0].id) > 0) {
+                  addProduct(shown[0]);
+                  setQ('');
+                }
+              }}
               autoFocus
             />
           </div>
@@ -373,10 +413,14 @@ function PointOfSale({ fromProforma }) {
                 </div>
               )}
             </div>
-            <b>{money(qtyOf(l) * (Number(l.price) || 0))}</b>
+            {isFree(l) ? (
+              <span className="badge paid">Included</span>
+            ) : (
+              <b>{money(qtyOf(l) * (Number(l.price) || 0))}</b>
+            )}
             <div className="ctl">
               {l.serials ? (
-                <button className="small" onClick={() => setPicking(l.item)}>
+                <button className="small" onClick={() => setPicking({ item: l.item, included: Boolean(l.included) })}>
                   <Plus />
                   Unit
                   {l.need && l.serials.length < l.need ? ` (${l.serials.length}/${l.need})` : ''}
@@ -391,18 +435,32 @@ function PointOfSale({ fromProforma }) {
                   onChange={(e) => updateLine(l.key, { qty: e.target.value })}
                 />
               )}
-              <span className="hint" style={{ margin: 0 }}>
-                ×
-              </span>
-              <input
-                className="price"
-                type="number"
-                min="0"
-                step="any"
-                value={l.price}
-                aria-label="Price"
-                onChange={(e) => updateLine(l.key, { price: e.target.value })}
-              />
+              {!l.included && (
+                <>
+                  <span className="hint" style={{ margin: 0 }}>
+                    ×
+                  </span>
+                  <input
+                    className="price"
+                    type="number"
+                    min="0"
+                    step="any"
+                    value={l.price}
+                    aria-label="Price"
+                    onChange={(e) => updateLine(l.key, { price: e.target.value })}
+                  />
+                </>
+              )}
+              <button
+                type="button"
+                className={`small free-btn ${l.included ? 'on' : ''}`}
+                aria-pressed={Boolean(l.included)}
+                onClick={() => toggleIncluded(l)}
+                title="Included in the package: it leaves stock but the customer pays nothing for it"
+              >
+                <Gift />
+                Included
+              </button>
               <button
                 className="small ghost danger"
                 onClick={() => removeLine(l.key)}
@@ -413,6 +471,16 @@ function PointOfSale({ fromProforma }) {
             </div>
           </div>
         ))}
+
+        <button
+          type="button"
+          className="small add-included"
+          onClick={() => setAddingIncluded(true)}
+          title="A mouse, bag or cable given with the package: it leaves stock, and no price shows"
+        >
+          <Gift />
+          Add included item
+        </button>
 
         <CustomerBox customer={customer} setCustomer={setCustomer} />
 
@@ -547,10 +615,22 @@ function PointOfSale({ fromProforma }) {
 
       {picking && (
         <SerialPicker
-          item={picking}
+          item={picking.item}
           exclude={cart.flatMap((l) => (l.serials || []).map((s) => s.id))}
-          onPick={(chosen) => addSerials(picking, chosen)}
+          onPick={(chosen) => addSerials(picking.item, chosen, picking.included)}
           onClose={() => setPicking(null)}
+        />
+      )}
+      {addingIncluded && (
+        <IncludedPicker
+          products={catalog}
+          matches={matches}
+          left={(p) => p.quantity - inCart(p.id)}
+          added={(p) =>
+            cart.filter((l) => sameLine(l, p, true)).reduce((t, l) => t + qtyOf(l), 0)
+          }
+          onAdd={(p) => addProduct(p, true)}
+          onClose={() => setAddingIncluded(false)}
         />
       )}
       {addingTrade && (
@@ -662,6 +742,57 @@ function CustomerBox({ customer, setCustomer }) {
   );
 }
 
+/** Choose what goes with the package (mouse, bag, cable). Prices are never shown here. */
+function IncludedPicker({ products, matches, left, added, onAdd, onClose }) {
+  const [q, setQ] = useState('');
+  const shown = products.filter((p) => matches(p, q));
+  return (
+    <Modal title="Add included item" onClose={onClose}>
+      <p className="hint" style={{ marginTop: 0 }}>
+        Given with the package: it leaves stock and the receipt says “Included”, with no price.
+      </p>
+      <input
+        type="search"
+        placeholder="Search mouse, bag, cable…"
+        aria-label="Search product"
+        value={q}
+        onChange={(e) => setQ(e.target.value)}
+        autoFocus
+        onKeyDown={(e) => {
+          if (e.key !== 'Enter') return;
+          e.preventDefault();
+          if (shown.length === 1 && left(shown[0]) > 0) {
+            onAdd(shown[0]);
+            setQ('');
+          }
+        }}
+      />
+      <div className="inc-list">
+        {shown.length === 0 && <p className="hint">No products found.</p>}
+        {shown.map((p) => {
+          const n = left(p);
+          const has = added(p);
+          return (
+            <button key={p.id} type="button" disabled={n <= 0} onClick={() => onAdd(p)}>
+              <span>
+                <b>{p.name}</b>
+                <small>{n > 0 ? `${n} ${p.unit} left` : 'Out of stock'}</small>
+              </span>
+              {has > 0 && <span className="badge paid">{has} included</span>}
+              <Plus />
+            </button>
+          );
+        })}
+      </div>
+      <div className="row end">
+        <button className="primary" onClick={onClose}>
+          Done
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
 function SerialPicker({ item, exclude, onPick, onClose }) {
   const [list, setList] = useState(null);
   const [chosen, setChosen] = useState([]);
@@ -719,6 +850,49 @@ function SerialPicker({ item, exclude, onPick, onClose }) {
 
 /* ================= history ================= */
 
+const RANGES = [
+  ['today', 'Today'],
+  ['week', 'This week'],
+  ['month', 'This month'],
+  ['last', 'Last month'],
+  ['year', 'This year'],
+  ['all', 'All time'],
+];
+// [from, to] for a quick range, in the shop's calendar days
+function rangeDates(id) {
+  const t = todayStr();
+  const d = new Date(t + 'T12:00:00');
+  const f = (x) => x.toLocaleDateString('en-CA');
+  if (id === 'today') return [t, t];
+  if (id === 'week') {
+    const x = new Date(d);
+    x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); // back to Monday
+    return [f(x), t];
+  }
+  if (id === 'month') return [t.slice(0, 8) + '01', t];
+  if (id === 'last')
+    return [
+      f(new Date(d.getFullYear(), d.getMonth() - 1, 1, 12)),
+      f(new Date(d.getFullYear(), d.getMonth(), 0, 12)),
+    ];
+  if (id === 'year') return [t.slice(0, 5) + '01-01', t];
+  return ['2000-01-01', t];
+}
+const STATUSES = [
+  ['all', 'All'],
+  ['paid', 'Paid'],
+  ['credit', 'On credit'],
+  ['voided', 'Voided'],
+];
+const saleStatus = (r) => (r.voided ? 'voided' : r.paid < r.total ? 'credit' : 'paid');
+const initials = (name) =>
+  (name || '')
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0].toUpperCase())
+    .join('') || '—';
+
 function History({ initialQuery }) {
   const { me, money, toast, refresh, shop } = useApp();
   const monthStart = todayStr().slice(0, 8) + '01';
@@ -728,8 +902,8 @@ function History({ initialQuery }) {
   const [rows, setRows] = useState([]);
   const [open, setOpen] = useState(null);
   const [editing, setEditing] = useState(null);
+  const [status, setStatus] = useState('all');
   const canChange = canEdit(me, 'sales');
-  const admin = isAdmin(me);
 
   const load = useCallback(
     () =>
@@ -770,7 +944,7 @@ function History({ initialQuery }) {
   async function deleteSale(r) {
     if (
       !await askConfirm(
-        `Delete ${r.receipt_no} for good?${r.voided ? '' : ' Its items go back into stock and any credit from it is removed.'} This can't be undone.`,
+        `Delete ${r.receipt_no} for good?${r.voided ? '' : ' Its items go back into stock and any credit from it is removed.'} The admin can restore it from Activity within 72 hours.`,
       )
     )
       return;
@@ -785,11 +959,35 @@ function History({ initialQuery }) {
     }
   }
 
-  const live = rows.filter((r) => !r.voided);
+  const shown = status === 'all' ? rows : rows.filter((r) => saleStatus(r) === status);
+  const live = shown.filter((r) => !r.voided);
   const totals = live.reduce((t, r) => ({ total: t.total + r.total, paid: t.paid + r.paid }), {
     total: 0,
     paid: 0,
   });
+  const owed = live.reduce((t, r) => t + Math.max(0, r.total - r.paid), 0);
+  const onCredit = live.filter((r) => r.paid < r.total).length;
+  const itemsSold = live.reduce((t, r) => t + (Number(r.items_count) || 0), 0);
+  const avg = live.length ? totals.total / live.length : 0;
+  const voidedCount = rows.filter((r) => r.voided).length;
+  const byMethod = Object.values(
+    live.reduce((m, r) => {
+      const k = r.payment_method || 'Other';
+      m[k] = m[k] || { method: k, count: 0, amount: 0 };
+      m[k].count++;
+      m[k].amount += r.total;
+      return m;
+    }, {}),
+  ).sort((a, b) => b.amount - a.amount);
+  const range = RANGES.find(([id]) => {
+    const [f, t] = rangeDates(id);
+    return f === from && t === to;
+  })?.[0];
+  const pick = (id) => {
+    const [f, t] = rangeDates(id);
+    setFrom(f);
+    setTo(t);
+  };
 
   function printSales() {
     const columns = [
@@ -812,6 +1010,7 @@ function History({ initialQuery }) {
       { label: 'By', value: (r) => esc(r.user_name || '') },
     ];
     const sum = (k) => live.reduce((t, r) => t + (Number(r[k]) || 0), 0);
+    const rangeName = RANGES.find(([id]) => id === range)?.[1];
     const footer = columns.map(() => '');
     const at = (label) => columns.findIndex((c) => c.label === label);
     footer[0] = `${live.length} sale(s)`;
@@ -819,15 +1018,36 @@ function History({ initialQuery }) {
     footer[at('Total')] = esc(money(totals.total));
     footer[at('Paid')] = esc(money(totals.paid));
     footer[at('Balance')] = esc(money(Math.max(0, totals.total - totals.paid)));
-    const voided = rows.length - live.length;
+    const voided = shown.length - live.length;
     printList({
       shop,
-      title: 'SALES REPORT',
+      title: 'SALES HISTORY',
       landscape: true,
-      subtitle: [from === to ? from : `${from} → ${to}`, q && `“${q}”`].filter(Boolean).join(' · '),
-      fileName: `Sales ${from}${from === to ? '' : ` to ${to}`}`,
+      subtitle: [
+        rangeName,
+        rangeName === 'All time' ? null : from === to ? from : `${from} → ${to}`,
+        status !== 'all' && STATUSES.find(([id]) => id === status)[1],
+        q && `“${q}”`,
+      ]
+        .filter(Boolean)
+        .join(' · '),
+      fileName: `Sales history ${from}${from === to ? '' : ` to ${to}`}`,
+      summary: [
+        { label: 'Sales', value: money(totals.total), note: `${live.length} sale(s) · avg ${money(avg)}` },
+        { label: 'Money received', value: money(totals.paid) },
+        { label: 'Still owed', value: money(owed), note: `${onCredit} on credit` },
+        { label: 'Items sold', value: String(itemsSold), note: voided ? `${voided} voided not counted` : '' },
+      ],
+      breakdowns: byMethod.length
+        ? [
+            {
+              title: 'By payment method',
+              rows: byMethod.map((m) => [`${m.method} (${m.count})`, money(m.amount)]),
+            },
+          ]
+        : [],
       columns,
-      rows: rows.map((r) => ({ ...r, __muted: Boolean(r.voided) })),
+      rows: shown.map((r) => ({ ...r, __muted: Boolean(r.voided) })),
       footer,
       note: voided
         ? `${voided} voided sale(s) are shown crossed out and not counted in the totals.`
@@ -837,28 +1057,148 @@ function History({ initialQuery }) {
 
   return (
     <>
-      <div className="toolbar">
-        <div className="search-inline">
-          <Search />
-          <input
-            type="search"
-            placeholder="Receipt, customer, phone, product or serial…"
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-          />
+      <div className="card sh-bar">
+        <div className="sh-row">
+          <div className="search-inline sh-search">
+            <Search />
+            <input
+              type="search"
+              placeholder="Receipt, customer, phone, product or serial…"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              aria-label="Search sales"
+            />
+          </div>
+          <div className="sh-dates">
+            <input
+              type="date"
+              value={from}
+              max={to}
+              onChange={(e) => e.target.value && setFrom(e.target.value)}
+              aria-label="From"
+            />
+            <span aria-hidden="true">→</span>
+            <input
+              type="date"
+              value={to}
+              min={from}
+              onChange={(e) => e.target.value && setTo(e.target.value)}
+              aria-label="To"
+            />
+          </div>
+          <button
+            className="primary"
+            onClick={printSales}
+            disabled={!shown.length}
+            title="Print the sales shown"
+          >
+            <Printer />
+            Print / PDF
+          </button>
         </div>
-        <input
-          type="date"
-          value={from}
-          onChange={(e) => setFrom(e.target.value)}
-          aria-label="From"
-        />
-        <input type="date" value={to} onChange={(e) => setTo(e.target.value)} aria-label="To" />
-        <button onClick={printSales} disabled={!rows.length} title="Print the sales shown">
-          <Printer />
-          Print
-        </button>
+        <div className="sh-row">
+          <div className="sh-chips" role="group" aria-label="Period">
+            {RANGES.map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                className={`sh-chip ${range === id ? 'on' : ''}`}
+                aria-pressed={range === id}
+                onClick={() => pick(id)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <div className="segmented sh-status" role="group" aria-label="Status">
+            {STATUSES.map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                className={status === id ? 'on' : ''}
+                aria-pressed={status === id}
+                onClick={() => setStatus(id)}
+              >
+                {label}
+                {id === 'voided' && voidedCount > 0 && <span className="sh-count">{voidedCount}</span>}
+              </button>
+            ))}
+          </div>
+        </div>
       </div>
+
+      <div className="grid kpis">
+        <div className="card kpi-plain">
+          <div className="label">
+            <span className="kpi-ico t-green" aria-hidden="true">
+              <ShoppingBag />
+            </span>
+            Sales
+          </div>
+          <div className="value">{money(totals.total)}</div>
+          <div className="note">
+            {live.length} sale(s) · avg {money(avg)}
+          </div>
+        </div>
+        <div className="card kpi-plain">
+          <div className="label">
+            <span className="kpi-ico t-teal" aria-hidden="true">
+              <Wallet />
+            </span>
+            Money received
+          </div>
+          <div className="value">{money(totals.paid)}</div>
+          <div className="note">
+            {totals.total ? Math.round((totals.paid / totals.total) * 100) : 0}% of sales collected
+          </div>
+        </div>
+        <div className="card kpi-plain">
+          <div className="label">
+            <span className="kpi-ico t-amber" aria-hidden="true">
+              <HandCoins />
+            </span>
+            Still owed
+          </div>
+          <div className="value">{money(owed)}</div>
+          <div className="note">{onCredit} sale(s) on credit</div>
+        </div>
+        <div className="card kpi-plain">
+          <div className="label">
+            <span className="kpi-ico t-slate" aria-hidden="true">
+              <Package />
+            </span>
+            Items sold
+          </div>
+          <div className="value">{itemsSold.toLocaleString()}</div>
+          <div className="note">
+            {voidedCount ? `${voidedCount} voided sale(s) not counted` : 'No voided sales'}
+          </div>
+        </div>
+      </div>
+
+      {byMethod.length > 0 && (
+        <div className="card sh-methods">
+          <span className="sh-methods-title">By payment method</span>
+          <div className="sh-methods-bar" aria-hidden="true">
+            {byMethod.map((m, i) => (
+              <span
+                key={m.method}
+                style={{ flexGrow: m.amount || 0.0001, background: `var(--m${i % 5})` }}
+                title={`${m.method}: ${money(m.amount)}`}
+              />
+            ))}
+          </div>
+          <ul>
+            {byMethod.map((m, i) => (
+              <li key={m.method}>
+                <i style={{ background: `var(--m${i % 5})` }} aria-hidden="true" />
+                {m.method} <small>({m.count})</small>
+                <b>{money(m.amount)}</b>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       <div className="table-wrap">
         <table>
           <thead>
@@ -869,15 +1209,20 @@ function History({ initialQuery }) {
               <th className="num">Items</th>
               <th className="num">Total</th>
               <th className="num">Paid</th>
+              <th className="num">Balance</th>
               <th>Method</th>
               <th>By</th>
               <th>Status</th>
-              {(canChange || admin) && <th></th>}
+              {(canChange || canDelete(me)) && <th></th>}
             </tr>
           </thead>
           <tbody>
-            {rows.length === 0 && <Empty cols={10}>No sales found.</Empty>}
-            {rows.map((r) => (
+            {shown.length === 0 && (
+              <Empty cols={11}>
+                {rows.length ? 'No sales with this status.' : 'No sales found for these dates.'}
+              </Empty>
+            )}
+            {shown.map((r) => (
               <tr
                 key={r.id}
                 style={{ cursor: 'pointer', opacity: r.voided ? 0.55 : 1 }}
@@ -888,27 +1233,37 @@ function History({ initialQuery }) {
                 </td>
                 <td>{r.created_at}</td>
                 <td>
-                  {r.customer_name || '—'}
-                  <span className="sub">{r.customer_phone}</span>
+                  <span className="sh-cust">
+                    <span className="sh-avatar" aria-hidden="true">
+                      {r.customer_name ? initials(r.customer_name) : <UserRound />}
+                    </span>
+                    <span>
+                      {r.customer_name || 'Walk-in customer'}
+                      <span className="sub">{r.customer_phone}</span>
+                    </span>
+                  </span>
                 </td>
                 <td className="num">{r.items_count}</td>
                 <td className="num">
                   <b>{money(r.total)}</b>
                 </td>
                 <td className="num">{money(r.paid)}</td>
-                <td>{r.payment_method}</td>
+                <td className={`num ${!r.voided && r.total - r.paid > 0 ? 'neg' : 'muted'}`}>
+                  {money(Math.max(0, r.total - r.paid))}
+                </td>
+                <td>{r.payment_method && <span className="sh-method">{r.payment_method}</span>}</td>
                 <td>{r.user_name}</td>
                 <td>
-                  <Badge status={r.voided ? 'voided' : r.paid < r.total ? 'credit' : 'paid'} />
+                  <Badge status={saleStatus(r)} />
                 </td>
-                {(canChange || admin) && (
+                {(canChange || canDelete(me)) && (
                   <td className="actions" onClick={(e) => e.stopPropagation()}>
                     {canChange && (
                       <button className="small" title="Edit" onClick={() => setEditing(r)}>
                         <Pencil />
                       </button>
                     )}
-                    {admin && (
+                    {canDelete(me) && (
                       <button className="small danger" title="Delete" onClick={() => deleteSale(r)}>
                         <Trash2 />
                       </button>
@@ -924,7 +1279,8 @@ function History({ initialQuery }) {
                 <td colSpan={4}>Total ({live.length} sales)</td>
                 <td className="num">{money(totals.total)}</td>
                 <td className="num">{money(totals.paid)}</td>
-                <td colSpan={canChange || admin ? 4 : 3}></td>
+                <td className="num">{money(owed)}</td>
+                <td colSpan={canChange || canDelete(me) ? 4 : 3}></td>
               </tr>
             </tfoot>
           )}

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Search, Plus, Pencil, Trash2 } from 'lucide-react';
-import { api, canEdit, useApp, canDelete } from '../lib.js';
+import { api, canDelete, canEdit, useApp } from '../lib.js';
 import { Badge, Empty, FormModal, Modal } from '../components/ui.jsx';
 import { askConfirm } from '../dialog.jsx';
 

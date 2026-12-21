@@ -1,7 +1,9 @@
+import './env.js'; // first, so every module below sees the .env settings
 import express from 'express';
 import { tmpdir } from 'node:os';
+import { gunzipSync } from 'node:zlib';
 import { join } from 'node:path';
-import { unlinkSync, writeFileSync, copyFileSync } from 'node:fs';
+import { unlinkSync, writeFileSync, copyFileSync, readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import {
   db,
@@ -13,10 +15,15 @@ import {
   today,
   logActivity,
   recordMovement,
+  PERSONAL_LOG,
 } from './db.js';
 import { periodRange, stockReport, debtReport, salesReport, profitReport } from './reports.js';
 import { registerAssistantRoutes, assistantEnabled, assistantName } from './assistant.js';
-import { registerCashbookRoutes, cashDay, canSeeCash, ACCOUNTS } from './cashbook.js';
+import { registerCashbookRoutes, cashDay, canSeeCash, canSeeDashboard, ACCOUNTS } from './cashbook.js';
+import { registerAnalyticsRoutes } from './analytics.js';
+import { registerPersonalRoutes } from './personal.js';
+import { registerReminderRoutes, runCustomerReminders } from './growth.js';
+import { registerReviewStoreRoutes, registerReviewAdminRoutes, ratingMap } from './reviews.js';
 import { wrap, num, required, opt, feature, round2 } from './util.js';
 import {
   getFeatures,
@@ -50,6 +57,7 @@ import { randomBytes } from 'node:crypto';
 import { planImport, runImport } from './importer.js';
 import { syncInstallmentDue } from './installments.js';
 import { registerChatRoutes } from './chat.js';
+import { recordDeletes, registerRecoveryRoutes, setupRecovery } from './recovery.js';
 import {
   registerDepositStoreRoutes,
   registerDepositRoutes,
@@ -66,6 +74,9 @@ import {
 } from './customers.js';
 import { registerRepairRoutes } from './repairs.js';
 import { registerPushRoutes, runPushSchedule, startPushScheduler } from './push.js';
+import { staffCodesOn, trustedDevice, startStaffCode, registerStaffCodeRoutes } from './staff-codes.js';
+import { runBackup, backupStatus, startBackups } from './backup.js';
+import { registerSeoRoutes, renderPage } from './seo.js';
 import {
   hashPassword,
   verifyPassword,
@@ -82,13 +93,13 @@ import {
   loadUser,
   requireAuth,
   requireAdmin,
+  canDelete,
   perm,
   loginBlocked,
   loginFailed,
   loginSucceeded,
   hitLimit,
   limitWait,
-  canDelete,
 } from './auth.js';
 
 const app = express();
@@ -116,7 +127,19 @@ app.use(
     },
   }),
 ); // shop logo + stamp images, ID / passport pictures of installment buyers
-app.use(express.static('client/dist')); // built React app (npm run build)
+// Search engines: www → non-www redirect, /robots.txt, /sitemap.xml (seo.js)
+registerSeoRoutes(app, { getStore: () => storeData(), getPages: () => storePages() });
+// Built React app (npm run build). index.html is not served from here: every page goes through
+// renderPage below, which writes that page's title, description and search-engine tags into it.
+app.use(
+  express.static('client/dist', {
+    index: false,
+    setHeaders(res, file) {
+      // file names in /assets change with every build, so browsers may keep them for a year
+      if (/[\\/]assets[\\/]/.test(file)) res.set('Cache-Control', 'public, max-age=31536000, immutable');
+    },
+  }),
+);
 // Cloud mode (Turso): see what other servers saved before answering. A no-op with the local database.
 app.use('/api', (req, res, next) => {
   cloudSync();
@@ -134,6 +157,16 @@ const activeAdminCount = () =>
   db.prepare("SELECT COUNT(*) AS n FROM users WHERE role='admin' AND status='active'").get().n;
 
 /* ================= AUTH (public) ================= */
+
+// For the uptime monitor (e.g. UptimeRobot): answers "ok" only when the app AND the database work.
+app.get('/api/health', (req, res) => {
+  try {
+    db.prepare('SELECT 1').get();
+    res.set('Cache-Control', 'no-store').json({ status: 'ok' });
+  } catch {
+    res.status(503).json({ status: 'down', reason: 'database' });
+  }
+});
 
 app.get('/api/auth/status', (req, res) => {
   res.json({ loggedIn: Boolean(req.user), firstUser: userCount() === 0 });
@@ -184,6 +217,42 @@ app.post(
   }),
 );
 
+/**
+ * One sign-in page for everyone: the email + password decide who it is. A staff / admin account
+ * whose password matches goes to the staff login, otherwise a store customer account with that
+ * email goes to the customer login (which may then ask for its WhatsApp code). The answer of a
+ * staff login has `role`; a customer login answers `account` or `otp`.
+ *
+ * The staff lockout is checked BEFORE the staff password is tried, and every wrong staff password
+ * counts towards it, even when the attempt then goes on to the customer login. Otherwise a store
+ * account made with an admin's email would let someone guess the admin password without limit.
+ */
+app.post('/api/auth/signin', (req, res, next) => {
+  const email = String(req.body?.email || '')
+    .trim()
+    .toLowerCase();
+  const pw = String(req.body?.password || '');
+  const u = email && db.prepare('SELECT password_hash FROM users WHERE email = ?').get(email);
+  const who = { email, ip: req.ip };
+  // this connection is locked out (too many wrong passwords): nothing is tried, staff or customer
+  const wait = loginBlocked(who);
+  if (wait)
+    return res
+      .status(429)
+      .json({ error: `Too many failed attempts. Try again in ${wait} minute(s).` });
+  const customer =
+    email && db.prepare('SELECT 1 FROM shop_accounts WHERE lower(email) = ?').get(email);
+  const staffOk =
+    u && (verifyPassword(pw, u.password_hash) || verifyPassword(pw.trim(), u.password_hash));
+  // a wrong staff password that goes on to the customer login still counts as a failed staff try
+  // (when it goes to the staff login, that login records it itself)
+  if (u && !staffOk && customer) loginFailed(who);
+  const staff = staffOk || (u && !customer);
+  req.body = { ...req.body, portal: undefined };
+  req.url = staff ? '/api/auth/login' : '/api/shop/auth/login';
+  next();
+});
+
 app.post(
   '/api/auth/login',
   wrap(async (req, res) => {
@@ -222,12 +291,23 @@ app.post(
     if (u.status === 'disabled')
       return res.status(403).json({ error: 'Your account has been disabled. Contact the admin.' });
 
-    db.prepare("UPDATE users SET last_login = datetime('now','localtime') WHERE id = ?").run(u.id);
-    createSession(res, req, u.id);
-    logActivity(u, 'Logged in');
-    res.json(publicUser(u));
+    // 2-step sign-in: the password was right, now the code emailed to the account (staff-codes.js)
+    if (staffCodesOn() && !trustedDevice(req, u.id)) return startStaffCode(res, u);
+    staffSignIn(req, res, u);
   }),
 );
+
+/** Starts the staff / admin session (after the password, and the emailed code when that is on). */
+function staffSignIn(req, res, u, how = '') {
+  db.prepare("UPDATE users SET last_login = datetime('now','localtime') WHERE id = ?").run(u.id);
+  createSession(res, req, u.id);
+  logActivity(u, 'Logged in' + how);
+  res.json(publicUser(u));
+}
+registerStaffCodeRoutes(app, {
+  wrap,
+  signIn: (req, res, u) => staffSignIn(req, res, u, ' (with emailed code)'),
+});
 
 app.post('/api/auth/logout', (req, res) => {
   destroySession(req, res);
@@ -297,6 +377,7 @@ function storeItem(s) {
 /** Everything the public store shows (also what the chat assistant knows). */
 function storeData() {
   const shop = shopInfo();
+  const ratings = ratingMap(); // approved reviews: average stars per product
   const items = db
     .prepare('SELECT * FROM stock WHERE on_store = 1 ORDER BY created_at DESC, id DESC')
     .all();
@@ -326,7 +407,11 @@ function storeData() {
     },
     payments: publicPayments(),
     pages: storePages(),
-    products: items.map((s) => ({ ...storeItem(s), sold: sold[s.id] || 0 })),
+    products: items.map((s) => ({
+      ...storeItem(s),
+      sold: sold[s.id] || 0,
+      rating: ratings[s.id] || null,
+    })),
     categories: db
       .prepare('SELECT id, name, image FROM categories ORDER BY name COLLATE NOCASE')
       .all()
@@ -621,6 +706,7 @@ app.get('/api/store/products/:id', (req, res) => {
 });
 
 registerAssistantRoutes(app, { storeData });
+registerReviewStoreRoutes(app);
 
 /* ======== everything below requires a logged-in, active user ======== */
 // Vercel Cron calls this once a day (see vercel.json). Vercel sends "Authorization: Bearer <CRON_SECRET>".
@@ -631,7 +717,15 @@ app.get(
     if (!secret || req.headers.authorization !== `Bearer ${secret}`) {
       return res.status(401).json({ error: 'Not allowed' });
     }
-    res.json({ digest: await runDailyDigest({ force: true }), push: await runPushSchedule({ only: 'morning' }) });
+    const digest = await runDailyDigest({ force: true });
+    // Vercel has no timers: the daily backup is made and emailed here
+    const backup = CLOUD_DB && smtpReady() ? await runBackup() : undefined;
+    res.json({
+      digest,
+      backup: backup && (backup.error || backup.email_error || 'emailed'),
+      reminders: await runCustomerReminders({ force: true }),
+      push: await runPushSchedule({ only: 'morning' }),
+    });
   }),
 );
 // Vercel Cron, in the evening: the day's summary notification for admins.
@@ -647,6 +741,7 @@ app.get(
 );
 
 app.use('/api', requireAuth);
+// Deletes and sale voids can be undone by the admin for 72 hours (Activity › Recently deleted).
 // Sellers and technicians may not delete or void anything (their own chat messages excepted).
 app.use('/api', (req, res, next) => {
   const path = req.originalUrl.split('?')[0];
@@ -655,14 +750,57 @@ app.use('/api', (req, res, next) => {
     return res.status(403).json({ error: 'Only the admin or an accountant can delete or void' });
   next();
 });
+app.use('/api', recordDeletes);
 
-app.get('/api/me', (req, res) => res.json({ ...req.user, features: getFeatures() }));
+app.get('/api/me', (req, res) =>
+  res.json({ ...req.user, features: getFeatures(), dashboard_unlocked: Boolean(req.dashUnlocked) }),
+);
+
+/*
+ * Dashboard lock: a sign-in opens on Sales, and the dashboard / analytics (company money) open only
+ * after the person types their sign-in password again, every time one is opened: the app locks it
+ * again (POST /api/auth/lock) as soon as the person leaves that page. 5 wrong passwords lock the check
+ * for 15 minutes.
+ */
+app.post(
+  '/api/auth/unlock',
+  wrap((req, res) => {
+    if (!canSeeDashboard(req.user))
+      return res.status(403).json({ error: 'The dashboard is for the admin, accountants and technicians' });
+    const key = `unlock:${req.user.id}`;
+    const wait = limitWait(key);
+    if (wait)
+      return res
+        .status(429)
+        .json({ error: `Too many wrong passwords. Try again in ${wait} minute(s).` });
+    const u = db.prepare('SELECT password_hash FROM users WHERE id = ?').get(req.user.id);
+    const pw = String(req.body?.password || '');
+    if (!pw || !(verifyPassword(pw, u.password_hash) || verifyPassword(pw.trim(), u.password_hash))) {
+      hitLimit(key, 5);
+      return res.status(401).json({ error: 'Wrong password' });
+    }
+    db.prepare('DELETE FROM rate_limits WHERE key = ?').run(key);
+    db.prepare('UPDATE sessions SET unlocked = 1 WHERE token_hash = ?').run(req.sessionHash);
+    res.json({ ok: true });
+  }),
+);
+
+app.post('/api/auth/lock', (req, res) => {
+  db.prepare('UPDATE sessions SET unlocked = 0 WHERE token_hash = ?').run(req.sessionHash);
+  res.json({ ok: true });
+});
+
+/** Dashboard, analytics and cash book: the password must have been typed again in this session. */
+const requireUnlocked = (req, res, next) =>
+  req.dashUnlocked
+    ? next()
+    : res.status(423).json({ error: 'Enter your password to open the dashboard', locked: true });
 
 const { createSale } = registerShopRoutes(app);
-registerDepositRoutes(app);
 registerPushRoutes(app);
 registerChatRoutes(app);
 registerRepairRoutes(app);
+registerDepositRoutes(app, createSale);
 registerRequestAdminRoutes(app, { moveOrder: (o, status, who) => moveOrder(o, status, who) });
 
 app.post(
@@ -1409,7 +1547,7 @@ function registerDebtRoutes(kind, scope) {
         const r = db
           .prepare(
             `
-      INSERT INTO debts (kind, person, phone, email, amount, start_date, due_date, notes, scope, user_id, user_name, product, specs, qty, stock_id, method, given_at)
+      INSERT INTO debts (kind, person, phone, email, amount, start_date, due_date, notes, scope, user_id, user_name, product, specs, qty, stock_id, payment_method, given_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now','localtime'))
     `,
           )
@@ -1430,8 +1568,8 @@ function registerDebtRoutes(kind, scope) {
             opt(b.specs),
             qty,
             item?.id ?? null,
-            // cash book: which account the money lent / borrowed went through (not for a product)
-            toStock ? null : (opt(b.method)?.slice(0, 60) ?? null),
+            // money lent / borrowed: which account it went through (a product on loan moves no money)
+            toStock ? null : (opt(b.payment_method)?.slice(0, 60) ?? null),
           );
         return { d: getDebt(r.lastInsertRowid), item };
       });
@@ -1466,7 +1604,7 @@ function registerDebtRoutes(kind, scope) {
         b.notes || null,
         opt(b.product),
         opt(b.specs),
-        opt(b.method)?.slice(0, 60) ?? null,
+        opt(b.payment_method)?.slice(0, 60) ?? null,
         before.id,
       ];
       transaction(() => {
@@ -1475,7 +1613,7 @@ function registerDebtRoutes(kind, scope) {
           repriceCreditSale(sale.id, before, round2(values[3]));
         db.prepare(
           `
-      UPDATE debts SET person=?, phone=?, email=?, amount=?, start_date=?, due_date=?, notes=?, product=?, specs=?, method=? WHERE id=?
+      UPDATE debts SET person=?, phone=?, email=?, amount=?, start_date=?, due_date=?, notes=?, product=?, specs=?, payment_method=? WHERE id=?
     `,
         ).run(...values);
       });
@@ -1567,7 +1705,7 @@ function registerDebtRoutes(kind, scope) {
       if (amount > d.balance + 0.001)
         throw new Error(`Payment is more than the remaining balance (${d.balance})`);
       db.prepare(
-        'INSERT INTO payments (debt_id, amount, paid_on, note, user_name, method) VALUES (?, ?, ?, ?, ?, ?)',
+        "INSERT INTO payments (debt_id, amount, paid_on, note, user_name, method, created_at) VALUES (?, ?, ?, ?, ?, ?, datetime('now','localtime'))",
       ).run(
         d.id,
         amount,
@@ -1613,9 +1751,11 @@ function repriceCreditSale(saleId, debt, amount) {
   const factor = subtotal / s.subtotal;
   const setPrice = db.prepare('UPDATE sale_items SET unit_price = ? WHERE id = ?');
   let sum = 0;
+  // free items of a package stay free: rounding goes on the last product that has a price
+  const lastPriced = items.findLastIndex((it) => it.unit_price > 0);
   items.forEach((it, i) => {
     let price = round2(it.unit_price * factor);
-    if (i === items.length - 1) price = round2((subtotal - sum) / it.qty); // rounding goes on the last line
+    if (i === lastPriced) price = round2((subtotal - sum) / it.qty);
     sum = round2(sum + price * it.qty);
     setPrice.run(price, it.id);
   });
@@ -1657,7 +1797,7 @@ function withCreditItems(rows, user) {
     return {
       ...d,
       sale_id: s?.id || null,
-      receipt_no: s?.receipt_no || null,
+      receipt_no: s?.receipt_no || d.sale_receipt || null,
       upfront: s?.paid || 0,
       given_by: d.user_name || s?.user_name || null,
       given_at: d.given_at || s?.created_at || d.start_date,
@@ -1730,8 +1870,41 @@ app.delete(
     db.prepare('DELETE FROM payments WHERE id = ?').run(p.id);
     clearVerification(p.debt_id); // not fully paid any more
     if (p.kind === 'credit') syncInstallmentDue(p.debt_id);
-    logActivity(req.user, `Removed ${p.kind} payment`, `${p.person}: ${p.amount}`);
+    if (scopeOf(p) === 'personal')
+      logActivity(req.user, `Removed personal ${p.kind} payment`, p.person);
+    else logActivity(req.user, `Removed ${p.kind} payment`, `${p.person}: ${p.amount}`);
     res.json({ ok: true });
+  }),
+);
+
+// Change how an already recorded credit / loan payment was paid (moves it to that cash book account).
+app.patch(
+  '/api/payments/:id/method',
+  wrap((req, res) => {
+    const p = db
+      .prepare(
+        'SELECT p.*, d.kind, d.person, d.scope FROM payments p JOIN debts d ON d.id = p.debt_id WHERE p.id = ?',
+      )
+      .get(req.params.id);
+    if (!p) return res.status(404).json({ error: 'Payment not found' });
+    const allowed =
+      scopeOf(p) === 'personal' ? req.user.role === 'admin' : can(req.user, `${p.kind}s`, 'edit');
+    if (!allowed) return res.status(403).json({ error: 'No permission' });
+    const method = required(req.body.method, 'Payment method').slice(0, 60);
+    // installment payments also show the method at the start of their note (on the contract)
+    const parts = (p.note || '').split(' · ');
+    const note =
+      p.method && parts[0] === p.method ? [method, ...parts.slice(1)].join(' · ') : p.note;
+    db.prepare('UPDATE payments SET method = ?, note = ? WHERE id = ?').run(method, note, p.id);
+    if (scopeOf(p) === 'personal')
+      logActivity(req.user, `Changed personal ${p.kind} payment method`, p.person);
+    else
+      logActivity(
+        req.user,
+        `Changed ${p.kind} payment method`,
+        `${p.person}: ${p.amount} on ${p.paid_on}, ${p.method || 'Cash'} → ${method}`,
+      );
+    res.json({ ...p, method, note });
   }),
 );
 
@@ -1984,6 +2157,80 @@ app.put(
   }),
 );
 
+/*
+ * Storefront › Descriptions to review: drafted product descriptions (seed/description-drafts.json,
+ * written from each product's own details) waiting for the admin. Nothing reaches the store until
+ * it is approved here; approved or skipped drafts don't come back. "check" = what to fix in the
+ * product itself (typos, duplicates, odd prices).
+ */
+const descDone = () => {
+  try {
+    return JSON.parse(getSetting('desc_drafts_done') || '{}');
+  } catch {
+    return {};
+  }
+};
+function descDrafts() {
+  let drafts = [];
+  try {
+    drafts = JSON.parse(readFileSync('seed/description-drafts.json', 'utf8'));
+  } catch {}
+  const done = descDone();
+  const get = db.prepare(
+    'SELECT id, name, category, unit_price, on_store, store_description, image FROM stock WHERE id = ?',
+  );
+  return drafts
+    .filter((d) => !done[d.id])
+    .map((d) => ({ d, s: get.get(d.id) }))
+    .filter(({ s }) => s)
+    .map(({ d, s }) => ({
+      id: s.id,
+      name: s.name,
+      category: s.category,
+      price: s.unit_price,
+      on_store: Boolean(s.on_store),
+      image: storeImg('p', s.id, s.image),
+      current: s.store_description || '',
+      draft: d.d,
+      check: d.check || '',
+      renamed: d.name !== s.name, // the product changed since the draft was written: read it twice
+    }));
+}
+app.get('/api/store/description-drafts', perm('storefront', 'view'), (req, res) =>
+  res.json(descDrafts()),
+);
+app.post(
+  '/api/store/description-drafts',
+  perm('storefront', 'edit'),
+  wrap((req, res) => {
+    const approve = Array.isArray(req.body?.approve) ? req.body.approve.slice(0, 500) : [];
+    const skip = Array.isArray(req.body?.skip) ? req.body.skip.slice(0, 500) : [];
+    const done = descDone();
+    let n = 0;
+    transaction(() => {
+      const upd = db.prepare(
+        "UPDATE stock SET store_description = ?, updated_at = datetime('now') WHERE id = ?",
+      );
+      for (const a of approve) {
+        const text = String(a?.description || '').trim().slice(0, 3000);
+        const id = Number(a?.id);
+        if (!id || !text) continue;
+        if (upd.run(text, id).changes) n++;
+        done[id] = 'approved';
+      }
+      for (const id of skip) if (Number(id)) done[Number(id)] = 'skipped';
+      setSetting('desc_drafts_done', JSON.stringify(done));
+    });
+    if (n || skip.length)
+      logActivity(
+        req.user,
+        'Product descriptions',
+        `${n} approved${skip.length ? `, ${skip.length} skipped` : ''}`,
+      );
+    res.json(descDrafts());
+  }),
+);
+
 app.get('/api/store-payments', requireAdmin, (req, res) => res.json(storePayments()));
 
 app.put(
@@ -2096,11 +2343,14 @@ function summaryFor(u) {
     out.newOrders = db
       .prepare("SELECT COUNT(*) AS n FROM online_orders WHERE status = 'new'")
       .get().n + openRequestCount(); // new orders + customer requests waiting for an answer
+  if (can(u, 'deposits'))
+    out.pendingDeposits = db.prepare("SELECT COUNT(*) AS n FROM deposit_orders WHERE status = 'pending'").get().n;
   if (can(u, 'stock')) out.alerts.stock = alerts.stock.map((s) => publicItem(u, s));
   for (const mod of ['loans', 'credits']) {
     if (!can(u, mod)) continue;
     out.alerts[mod] = alerts[mod];
-    out.totals[mod] = listDebts(mod.slice(0, -1)).reduce((t, d) => t + d.balance, 0);
+    // the net position (owed to us − we owe) is a company balance: admin and accountants only
+    if (canSeeCash(u)) out.totals[mod] = listDebts(mod.slice(0, -1)).reduce((t, d) => t + d.balance, 0);
   }
   return out;
 }
@@ -2115,8 +2365,24 @@ const trend = (series, key, m = new Date().getMonth()) => {
   return Math.round(((now - prev) / prev) * 1000) / 10;
 };
 
-app.get('/api/dashboard', (req, res) => {
-  const u = req.user;
+app.get('/api/dashboard', requireUnlocked, (req, res) => {
+  if (!canSeeDashboard(req.user))
+    return res.status(403).json({ error: 'The dashboard is for the admin, accountants and technicians' });
+  // A technician sees the same dashboard as an accountant (every section, read only), whatever
+  // sections they can open elsewhere. Their price settings (cost / selling price) still apply.
+  const u =
+    req.user.staff_type === 'technician'
+      ? {
+          ...req.user,
+          staff_type: 'accountant',
+          permissions: Object.fromEntries(
+            Object.entries(req.user.permissions).map(([m, p]) => [
+              m,
+              ['stock', 'loans', 'credits', 'sales', 'expenses', 'orders', 'deposits'].includes(m) && p === 'none' ? 'view' : p,
+            ]),
+          ),
+        }
+      : req.user;
   // the day picked on the dashboard (default today): its income, its month and its year
   const day = isDay(req.query.date) && req.query.date <= today() ? req.query.date : today();
   const m = Number(day.slice(5, 7)) - 1;
@@ -2301,7 +2567,9 @@ app.get('/api/dashboard', (req, res) => {
     };
   }
   if (u.role === 'admin') {
-    out.recent = db.prepare('SELECT * FROM activity ORDER BY id DESC LIMIT 6').all();
+    out.recent = db
+      .prepare(`SELECT * FROM activity WHERE NOT ${PERSONAL_LOG} ORDER BY id DESC LIMIT 6`)
+      .all();
   }
   res.json(out);
 });
@@ -2361,6 +2629,11 @@ app.get(
     res.json({ type, ...period, ...data });
   }),
 );
+
+registerAnalyticsRoutes(app, { requireUnlocked });
+registerPersonalRoutes(app, { requireUnlocked });
+registerReminderRoutes(app);
+registerReviewAdminRoutes(app);
 
 /* ================= SEARCH ================= */
 
@@ -2729,9 +3002,12 @@ app.get('/api/settings', (req, res) => {
     notify_email: getSetting('notify_email') || process.env.NOTIFY_EMAIL || '',
     reminder_days: Number(getSetting('reminder_days') ?? process.env.REMINDER_DAYS ?? 3),
     notify_hour: Number(getSetting('notify_hour') ?? process.env.NOTIFY_HOUR ?? 8),
+    auto_reminders: getSetting('auto_reminders', '0') === '1',
     smtp_ready: Boolean(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS),
     email_ready: emailConfigured(),
     last_digest_date: getSetting('last_digest_date'),
+    staff_codes: getSetting('staff_codes', '0') === '1',
+    backup: backupStatus(),
     starting_cash: Number(getSetting('starting_cash') || 0),
     starting_cash_date: getSetting('starting_cash_date') || '',
     ...Object.fromEntries(
@@ -2751,10 +3027,23 @@ app.put(
     const b = req.body;
     // switching customer sign-in codes on: first check the email server accepts the login
     if (truthy(b?.customer_codes) && smtpReady()) await checkSmtp();
+    // switching staff / admin sign-in codes on: email must work, or nobody could sign in
+    if (b.staff_codes !== undefined && truthy(b.staff_codes)) {
+      if (!smtpReady())
+        throw new Error('Sign-in codes are sent by email, and email is not set up on the server.');
+      await checkSmtp();
+    }
+    if (b.staff_codes !== undefined) setSetting('staff_codes', truthy(b.staff_codes) ? '1' : '0');
+    if (b.backup_email !== undefined) {
+      const e = String(b.backup_email).trim().toLowerCase();
+      if (e && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) throw new Error('Enter a valid backup email');
+      setSetting('backup_email', e);
+    }
     if (b.notify_email !== undefined) setSetting('notify_email', String(b.notify_email).trim());
     if (b.reminder_days !== undefined)
       setSetting('reminder_days', num(b.reminder_days, 'Reminder days'));
     if (b.notify_hour !== undefined) setSetting('notify_hour', num(b.notify_hour, 'Hour'));
+    if (b.auto_reminders !== undefined) setSetting('auto_reminders', truthy(b.auto_reminders) ? '1' : '0');
     if (b.currency !== undefined) setSetting('currency', String(b.currency).trim());
     // Cash book: the money in hand when counting started (dashboard Opening / Closing)
     if (b.starting_cash !== undefined)
@@ -2842,6 +3131,18 @@ app.post(
   }),
 );
 
+// Admin: make the daily backup now and email it (backup.js); the answer is the result.
+app.post(
+  '/api/backup/run',
+  requireAdmin,
+  wrap(async (req, res) => {
+    const r = await runBackup({ by: req.user.name });
+    if (r.error) throw new Error('Backup failed: ' + r.error);
+    logActivity(req.user, 'Made a backup', r.emailed ? `emailed to ${r.emailed}` : r.email_error || '');
+    res.json(backupStatus());
+  }),
+);
+
 // Admin: download a consistent copy of the whole database (keep it somewhere safe).
 app.get('/api/backup', requireAdmin, (req, res) => {
   const file = join(tmpdir(), `maxcomputer-backup-${Date.now()}.db`);
@@ -2869,13 +3170,21 @@ app.post(
         'Restoring a backup in the app only works with a local database. With Turso, upload the backup with the Turso tools (see RENDER.md).',
       );
     }
-    const buf = req.body;
+    let buf = req.body;
+    // the emailed daily backup is compressed (.db.gz): unzip it here, no need to do it by hand
+    if (Buffer.isBuffer(buf) && buf[0] === 0x1f && buf[1] === 0x8b) {
+      try {
+        buf = gunzipSync(buf, { maxOutputLength: 1024 * 1024 * 1024 });
+      } catch {
+        throw new Error('This .gz file is damaged. Try the backup from another day.');
+      }
+    }
     if (
       !Buffer.isBuffer(buf) ||
       buf.length < 512 ||
       buf.subarray(0, 16).toString('latin1') !== 'SQLite format 3\0'
     ) {
-      throw new Error('This is not a backup file. Choose a .db file from "Download backup".');
+      throw new Error('This is not a backup file. Choose a .db file from "Download backup" or a .db.gz file from a backup email.');
     }
     const tmp = join(tmpdir(), `maxcomputer-restore-${Date.now()}.db`);
     writeFileSync(tmp, buf);
@@ -3090,7 +3399,9 @@ app.delete(
 
 app.get('/api/activity', perm('activity', 'view'), (req, res) => {
   const limit = Math.min(Number(req.query.limit) || 200, 1000);
-  res.json(db.prepare('SELECT * FROM activity ORDER BY id DESC LIMIT ?').all(limit));
+  res.json(
+    db.prepare(`SELECT * FROM activity WHERE NOT ${PERSONAL_LOG} ORDER BY id DESC LIMIT ?`).all(limit),
+  );
 });
 
 // Admin: delete one activity entry, or clear the log (everything, or only entries before a day).
@@ -3133,17 +3444,26 @@ app.post('/api/notifications/seen', requireAdmin, (req, res) => {
 
 /* ================= START ================= */
 
+registerRecoveryRoutes(app);
+setupRecovery(); // after every route file has created its tables
+
 // Unknown /api routes return JSON; everything else gets the React app.
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
 app.get('*', (req, res) => {
-  res.sendFile('client/dist/index.html', { root: '.' }, (err) => {
-    if (err)
-      res
+  let page;
+  try {
+    page = renderPage(req, () => storeData());
+  } catch (e) {
+    if (e.code === 'ENOENT')
+      return res
         .status(404)
-        .send(
-          'Front end not built yet. Run "npm run build", or use "npm run dev" for development.',
-        );
-  });
+        .send('Front end not built yet. Run "npm run build", or use "npm run dev" for development.');
+    // never lose the page over its tags: the plain app still works
+    console.error('SEO tags failed:', e.message);
+    return res.sendFile('client/dist/index.html', { root: '.' });
+  }
+  // the page itself is always fresh (new prices, stock and a new build show straight away)
+  res.status(page.status).set('Cache-Control', 'no-cache').type('html').send(page.html);
 });
 
 // Any error a route didn't catch: log it (visible in Vercel › Logs) and answer with JSON so the
@@ -3175,4 +3495,11 @@ if (!process.env.VERCEL)
       );
     startScheduler();
     startPushScheduler();
+    // emails due customers each morning when "Email reminders automatically" is on (Settings)
+    runCustomerReminders().catch((e) => console.error('Customer reminders failed:', e.message));
+    setInterval(
+      () => runCustomerReminders().catch((e) => console.error('Customer reminders failed:', e.message)),
+      30 * 60 * 1000,
+    );
+    startBackups(); // the daily backup (made and emailed by the app: the hosting has no backup job)
   });

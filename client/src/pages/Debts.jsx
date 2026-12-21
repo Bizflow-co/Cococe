@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Search,
   Plus,
@@ -9,7 +9,7 @@ import {
   BadgeCheck,
   Undo2,
 } from 'lucide-react';
-import { api, canEdit, dueText, isAdmin, todayStr, useApp, canDelete } from '../lib.js';
+import { api, canDelete, canEdit, dueText, isAdmin, paymentMethods, PERSONAL_METHODS, todayStr, useApp } from '../lib.js';
 import { Badge, Empty, FormModal, Modal } from '../components/ui.jsx';
 import GiveCredit from '../components/GiveCredit.jsx';
 import { askConfirm } from '../dialog.jsx';
@@ -51,22 +51,21 @@ const loanStockFields = (stock) =>
       ]
     : [];
 
-/** "How the money moved" field: counted in that account of the dashboard's Balances by payment method. */
-const methodField = (kind, methods) =>
+/** "Paid with" picker; methods = the shop's payment methods, or the admin's own ('' = not set). */
+const methodField = (methods, label) =>
   methods?.length
     ? [
         {
-          name: 'method',
-          label: kind === 'credit' ? 'Money given through' : 'Money received through',
+          name: 'payment_method',
+          label,
           type: 'select',
-          options: methods.map((m) => [m, m]),
-          // a loan of a product moves no money
-          showIf: kind === 'loan' ? (v) => !String(v.product || '').trim() : undefined,
+          options: methods.map((m) => [m, m || 'Not set']),
+          default: methods[0],
         },
       ]
     : [];
 
-const fieldsFor = (kind, stock = false, methods = null) =>
+const fieldsFor = (kind, stock = false, methods = null, products = []) =>
   kind === 'credit'
     ? [
         { name: 'person', label: 'Debtor name (who owes me)', required: true, full: true },
@@ -80,7 +79,7 @@ const fieldsFor = (kind, stock = false, methods = null) =>
           min: 0.01,
           required: true,
         },
-        ...methodField(kind, methods),
+        ...methodField(methods, 'Money given with (Cash, MoMo, bank…)'),
         {
           name: 'due_date',
           label: 'Date of payment (when they will pay)',
@@ -96,56 +95,105 @@ const fieldsFor = (kind, stock = false, methods = null) =>
         },
         { name: 'notes', label: 'Notes', type: 'textarea', full: true },
       ]
-    : [
-        {
-          name: 'person',
-          label: 'Lender name (who gave the loan)',
-          required: true,
-          full: true,
-        },
-        { name: 'phone', label: 'Phone' },
-        { name: 'email', label: 'Email', type: 'email' },
-        {
-          name: 'product',
-          label: 'Product he gave (e.g. HP EliteBook 840 G5)',
-          full: true,
-        },
-        {
-          name: 'specs',
-          label: 'Specs (e.g. Core i5, 8GB RAM, 256GB SSD, 14")',
-          type: 'textarea',
-          full: true,
-        },
-        {
-          name: 'notes',
-          label: 'Other description (colour, condition, serial…)',
-          type: 'textarea',
-          full: true,
-        },
-        {
-          name: 'amount',
-          label: stock ? 'Loan price (total) = purchase price' : 'Total amount',
-          type: 'number',
-          step: '0.01',
-          min: 0.01,
-          required: true,
-        },
-        ...loanStockFields(stock),
-        ...methodField(kind, methods),
-        { name: 'start_date', label: 'Date given', type: 'date', default: todayStr() },
-        { name: 'due_date', label: 'Due date (pay by)', type: 'date', required: true },
-      ];
+    : loanFields(stock, methods, products);
+
+/** A loan is money borrowed (the default) or a product taken on loan. */
+const isMoney = (v) => v.loan_type !== 'product';
+const isProduct = (v) => v.loan_type === 'product';
+const only = (test, list) => list.map((f) => ({ ...f, showIf: test }));
+
+const loanFields = (stock, methods, products) => [
+  {
+    name: 'loan_type',
+    label: 'What did you borrow?',
+    type: 'select',
+    options: [
+      ['money', 'Money'],
+      ['product', 'A product'],
+    ],
+    default: 'money',
+    full: true,
+    // the choice is only offered when adding; an existing loan keeps its type
+    ...(stock === 'add' || stock === 'choose' ? {} : { showIf: () => false }),
+  },
+  {
+    name: 'person',
+    label: 'Lender name (who gave the loan)',
+    required: true,
+    full: true,
+  },
+  { name: 'phone', label: 'Phone' },
+  { name: 'email', label: 'Email', type: 'email' },
+  ...only(isProduct, [
+    {
+      name: 'product',
+      label: 'Product he gave (e.g. HP EliteBook 840 G5)',
+      full: true,
+      required: true,
+      // type to search the products already in stock, or write a new one
+      suggestions: products,
+      placeholder: products.length ? 'Search a product or type a new one…' : undefined,
+    },
+    {
+      name: 'specs',
+      label: 'Specs (e.g. Core i5, 8GB RAM, 256GB SSD, 14")',
+      type: 'textarea',
+      full: true,
+    },
+  ]),
+  {
+    name: 'amount',
+    label: 'Amount borrowed',
+    type: 'number',
+    step: '0.01',
+    min: 0.01,
+    required: true,
+    showIf: isMoney,
+  },
+  ...only(isProduct, [
+    {
+      name: 'amount',
+      label: stock === 'add' || stock === 'edit' ? 'Loan price (total) = purchase price' : 'Loan price (total)',
+      type: 'number',
+      step: '0.01',
+      min: 0.01,
+      required: true,
+    },
+    ...loanStockFields(stock === 'choose' ? false : stock),
+  ]),
+  ...only(isMoney, methodField(methods, 'Money received through (Cash, MoMo, bank…)')),
+  { name: 'start_date', label: 'Date given', type: 'date', default: todayStr() },
+  { name: 'due_date', label: 'Due date (pay by)', type: 'date', required: true },
+  {
+    name: 'notes',
+    label: 'Description',
+    type: 'textarea',
+    full: true,
+    showIf: isMoney,
+    placeholder: 'What the money is for…',
+  },
+  {
+    name: 'notes',
+    label: 'Other description (colour, condition, serial…)',
+    type: 'textarea',
+    full: true,
+    showIf: isProduct,
+  },
+];
+
+/** What is sent for a loan: a money loan carries no product, a product loan no payment method. */
+function loanBody({ loan_type, ...v }) {
+  if (loan_type === 'product') return { ...v, payment_method: null };
+  return { ...v, product: null, specs: null, qty: null, selling_price: undefined };
+}
 
 /** Loans (money I owe) and Credits (money owed to me) share this page. */
 export default function Debts({ kind, intent, personal = false }) {
   const { me, money, toast, refresh, shop } = useApp();
-  // business loans / credits record how the money moved (personal ones are not in the cash book)
-  const methods = personal
-    ? null
-    : (shop?.payment_methods || 'Cash')
-        .split(',')
-        .map((m) => m.trim())
-        .filter(Boolean);
+  const methods = useMemo(
+    () => (personal ? PERSONAL_METHODS : paymentMethods(shop)),
+    [personal, shop?.payment_methods], // eslint-disable-line react-hooks/exhaustive-deps
+  );
   // API path: business = /loans, personal (admin only) = /personal/loans
   const mod = (personal ? 'personal/' : '') + kind + 's';
   const edit = personal || canEdit(me, kind + 's');
@@ -157,6 +205,15 @@ export default function Debts({ kind, intent, personal = false }) {
   const [giving, setGiving] = useState(false);
   const stockCredit = kind === 'credit' && !personal; // business credits are linked to stock
   const isLoan = kind === 'loan';
+
+  // Business loans: the product names already in stock, to search while typing the product.
+  const [productNames, setProductNames] = useState([]);
+  useEffect(() => {
+    if (!isLoan || personal || !edit) return;
+    api('/catalog')
+      .then((r) => setProductNames([...new Set(r.map((i) => i.name).filter(Boolean))]))
+      .catch(() => {});
+  }, [isLoan, personal, edit]);
 
   const load = useCallback(() => {
     refresh();
@@ -174,20 +231,21 @@ export default function Debts({ kind, intent, personal = false }) {
         title:
           (personal ? 'Add personal ' : 'Add ') +
           (kind === 'loan' ? 'loan (money I owe)' : 'credit (money owed to me)'),
-        fields: fieldsFor(kind, isLoan && !personal && 'add', methods),
+        fields: fieldsFor(kind, isLoan && (personal ? 'choose' : 'add'), methods, productNames),
         intro:
           kind === 'credit'
             ? `Date given: ${new Date().toLocaleString('en-GB')} (set automatically, can't be changed).`
             : isLoan && !personal
-              ? 'The product goes into stock with the loan price as its purchase price. When the loan is fully paid it shows as cleared.'
+              ? 'Money borrowed goes into the account it arrived in. A product borrowed goes into stock with the loan price as its purchase price.'
               : undefined,
-        onSave: async (d) => {
+        onSave: async (v) => {
+          const d = isLoan ? loanBody(v) : v;
           await api('/' + mod, { method: 'POST', body: d });
           toast(isLoan && !personal && d.product ? 'Saved · product added to stock' : 'Saved');
           load();
         },
       }),
-    [kind, mod, toast, load, shop?.payment_methods], // eslint-disable-line react-hooks/exhaustive-deps
+    [kind, mod, toast, load, methods, productNames],
   );
 
   useEffect(() => {
@@ -256,7 +314,17 @@ export default function Debts({ kind, intent, personal = false }) {
   const openEdit = (d) =>
     setModal({
       title: 'Edit ' + d.person,
-      fields: fieldsFor(kind, isLoan && d.stock_id && d.selling_price !== null && 'edit', methods)
+      fields: fieldsFor(
+        kind,
+        isLoan && d.stock_id && d.selling_price !== null && 'edit',
+        // only money lent / borrowed has a method; an older personal record keeps its own until changed
+        d.sale_id || d.stock_id
+          ? null
+          : personal && !methods.includes(d.payment_method)
+            ? [d.payment_method || '', ...methods]
+            : methods,
+        isLoan && !personal ? productNames : [],
+      )
         .filter(
           (f) => !(d.sale_id && f.name === 'product'), // products given on credit need no description
         )
@@ -273,18 +341,38 @@ export default function Debts({ kind, intent, personal = false }) {
               }
             : f,
         ),
-      initial: d,
+      initial: {
+        ...d,
+        payment_method: d.payment_method || (personal ? '' : methods?.[0]),
+        loan_type: d.stock_id || d.product ? 'product' : 'money',
+      },
       onSave: async (v) => {
-        await api(`/${mod}/${d.id}`, { method: 'PUT', body: v });
+        await api(`/${mod}/${d.id}`, { method: 'PUT', body: isLoan ? loanBody(v) : v });
         toast('Updated');
         load();
       },
     });
   async function remove(d) {
+    if (d.sale_id) {
+      if (
+        !await askConfirm(
+          `This credit comes from sale ${d.receipt_no || ''}. Void that sale? Its products go back into stock and this credit is removed.`,
+        )
+      )
+        return;
+      try {
+        await api(`/sales/${d.sale_id}/void`, { method: 'POST' });
+        toast('Sale voided, credit removed');
+        load();
+      } catch (e) {
+        toast(e.message);
+      }
+      return;
+    }
     if (
       !await askConfirm(
         d.stock_id
-          ? `Delete the loan from "${d.person}"? This also removes its payments and "${d.product}" from stock. It can't be undone.`
+          ? `Delete the loan from "${d.person}"? This also removes its payments and "${d.product}" from stock. The admin can restore it from Activity within 72 hours.`
           : `Delete ${kind} for "${d.person}" and all its payments?`,
       )
     )
@@ -340,7 +428,7 @@ export default function Debts({ kind, intent, personal = false }) {
           <thead>
             <tr>
               <th>{kind === 'loan' ? 'Lender' : 'Debtor'}</th>
-              {isLoan && <th>Product · specs · description</th>}
+              {isLoan && <th>What was borrowed</th>}
               {stockCredit && (
                 <>
                   <th>Products given</th>
@@ -372,7 +460,10 @@ export default function Debts({ kind, intent, personal = false }) {
                 </td>
                 {isLoan && (
                   <td style={{ whiteSpace: 'pre-line', maxWidth: 320 }}>
-                    {d.product ? <b>{d.product}</b> : <span className="sub">—</span>}
+                    {d.product ? <b>{d.product}</b> : <b>Money</b>}
+                    {!d.product && d.payment_method && (
+                      <span className="sub">Received through {d.payment_method}</span>
+                    )}
                     {d.qty > 1 && <span className="sub">× {d.qty}</span>}
                     {d.specs && <span className="sub">{d.specs}</span>}
                     {d.notes && <span className="sub">{d.notes}</span>}
@@ -398,7 +489,7 @@ export default function Debts({ kind, intent, personal = false }) {
                             {i.name}
                             {i.serial ? <small> ({i.serial})</small> : null}{' '}
                             <span className="sub" style={{ display: 'inline' }}>
-                              × {i.qty} @ {money(i.unit_price)}
+                              × {i.qty} {i.unit_price === 0 ? '· Included' : `@ ${money(i.unit_price)}`}
                             </span>
                           </div>
                         ))
@@ -464,8 +555,12 @@ export default function Debts({ kind, intent, personal = false }) {
                       <button className="small" onClick={() => openEdit(d)} title="Edit">
                         <Pencil />
                       </button>
-                      {!d.sale_id && canDelete(me) && (
-                        <button className="small danger" onClick={() => remove(d)} title="Delete">
+                      {canDelete(me) && (
+                        <button
+                          className="small danger"
+                          onClick={() => remove(d)}
+                          title={d.sale_id ? 'Delete (voids the sale)' : 'Delete'}
+                        >
                           <Trash2 />
                         </button>
                       )}
@@ -502,6 +597,8 @@ export default function Debts({ kind, intent, personal = false }) {
         <Payments
           mod={mod}
           kind={kind}
+          methods={methods}
+          noMethod={personal ? 'Not set' : 'Cash'}
           debt={paying}
           edit={edit}
           onChanged={load}
@@ -512,16 +609,10 @@ export default function Debts({ kind, intent, personal = false }) {
   );
 }
 
-function Payments({ mod, kind, debt, edit, onChanged, onClose }) {
-  const { me, money, toast, shop } = useApp();
-  // the shop's payment methods (Cash, MOMO CODE, BK Transfer, BPR Transfer): each one is an
-  // account in the dashboard's "Balances by payment method"
-  const methods = (shop?.payment_methods || 'Cash')
-    .split(',')
-    .map((m) => m.trim())
-    .filter(Boolean);
-  const blank = () => ({ amount: '', paid_on: todayStr(), note: '', method: methods[0] || 'Cash' });
+function Payments({ mod, kind, methods, noMethod, debt, edit, onChanged, onClose }) {
+  const { me, money, toast } = useApp();
   const [list, setList] = useState([]);
+  const blank = () => ({ amount: '', paid_on: todayStr(), method: methods?.[0] || '', note: '' });
   const [form, setForm] = useState(blank);
   const [error, setError] = useState('');
 
@@ -548,6 +639,16 @@ function Payments({ mod, kind, debt, edit, onChanged, onClose }) {
     await api('/payments/' + p.id, { method: 'DELETE' });
     load();
     onChanged();
+  }
+  async function changeMethod(p, method) {
+    try {
+      await api(`/payments/${p.id}/method`, { method: 'PATCH', body: { method } });
+      toast(`Payment moved to ${method}`);
+      load();
+      onChanged();
+    } catch (err) {
+      toast(err.message);
+    }
   }
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
@@ -598,9 +699,9 @@ function Payments({ mod, kind, debt, edit, onChanged, onClose }) {
                     {i.serial && <span className="sub">Serial {i.serial}</span>}
                   </td>
                   <td className="num">{i.qty}</td>
-                  <td className="num">{money(i.unit_price)}</td>
+                  <td className="num">{i.unit_price === 0 ? '' : money(i.unit_price)}</td>
                   <td className="num">
-                    <b>{money(i.qty * i.unit_price)}</b>
+                    <b>{i.unit_price === 0 ? 'Included' : money(i.qty * i.unit_price)}</b>
                   </td>
                 </tr>
               ))}
@@ -632,6 +733,13 @@ function Payments({ mod, kind, debt, edit, onChanged, onClose }) {
             ))}
           </select>
           <input type="date" required value={form.paid_on} onChange={set('paid_on')} />
+          {methods?.length > 0 && (
+            <select aria-label="Paid with" value={form.method} onChange={set('method')}>
+              {methods.map((m) => (
+                <option key={m}>{m}</option>
+              ))}
+            </select>
+          )}
           <input
             type="text"
             placeholder="Note (optional)"
@@ -648,19 +756,35 @@ function Payments({ mod, kind, debt, edit, onChanged, onClose }) {
             <tr>
               <th>Date</th>
               <th className="num">Amount</th>
-              <th>Method</th>
+              {methods && <th>Paid with</th>}
               <th>Note</th>
               <th>Recorded by</th>
               <th></th>
             </tr>
           </thead>
           <tbody>
-            {list.length === 0 && <Empty cols={6}>No payments recorded yet.</Empty>}
+            {list.length === 0 && <Empty cols={methods ? 6 : 5}>No payments recorded yet.</Empty>}
             {list.map((p) => (
               <tr key={p.id}>
                 <td>{p.paid_on}</td>
                 <td className="num">{money(p.amount)}</td>
-                <td>{p.method || 'Cash'}</td>
+                {methods && (
+                  <td>
+                    {edit ? (
+                      <select
+                        aria-label="Paid with"
+                        value={p.method || noMethod}
+                        onChange={(e) => changeMethod(p, e.target.value)}
+                      >
+                        {[...new Set([p.method || noMethod, ...methods])].map((m) => (
+                          <option key={m}>{m}</option>
+                        ))}
+                      </select>
+                    ) : (
+                      p.method || noMethod
+                    )}
+                  </td>
+                )}
                 <td>{p.note}</td>
                 <td>{p.user_name || '—'}</td>
                 <td className="actions">

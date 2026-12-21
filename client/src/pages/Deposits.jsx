@@ -13,6 +13,7 @@ import {
 import { api, canEdit, canDelete, todayStr, useApp } from '../lib.js';
 import { Badge, Empty, FormModal, Modal } from '../components/ui.jsx';
 import { askConfirm, showAlert } from '../dialog.jsx';
+import ProductSearch from '../components/ProductSearch.jsx';
 import { CococeDeposit } from '../components/CococeDocs.jsx';
 import { printInvoice, invoiceFileName } from '../components/InvoiceSheet.jsx';
 
@@ -44,6 +45,7 @@ export default function Deposits({ intent }) {
   const [rows, setRows] = useState([]);
   const [open, setOpen] = useState(null);
   const [modal, setModal] = useState(null);
+  const [collecting, setCollecting] = useState(null); // the order being collected
   const [catalog, setCatalog] = useState([]);
   useEffect(() => {
     api('/catalog')
@@ -141,7 +143,7 @@ export default function Deposits({ intent }) {
           showIf: (v) => Boolean(v.item_id),
         },
         ...(o
-          ? [{ name: 'status', label: 'Status', type: 'select', options: DEPOSIT_STATUS }]
+          ? [{ name: 'status', label: 'Status', type: 'select', options: DEPOSIT_STATUS.filter(([k]) => k !== 'collected' || o.status === k) }]
           : [
               { name: 'deposit', label: 'Deposit paid now (RWF)', type: 'number', step: 'any' },
               {
@@ -217,6 +219,7 @@ export default function Deposits({ intent }) {
   }
 
   async function setOrderStatus(o, s) {
+    if (s === 'collected' && o.status !== 'collected') return setCollecting(o);
     try {
       const saved = await api('/deposits/' + o.id, { method: 'PUT', body: { status: s } });
       toast(`Order ${statusLabel[s].toLowerCase()}`);
@@ -408,8 +411,8 @@ export default function Deposits({ intent }) {
       </div>
       <p className="hint">
         Deposits and balance payments count in the cash book under the payment method used. When
-        the customer collects, record the last payment here and mark the order Collected — don't
-        ring it up again as a sale.
+        the customer collects, record the last payment here and mark the order Collected: the product
+        leaves stock and the sale is made for you, so don't ring it up again.
       </p>
 
       {open && (
@@ -427,6 +430,21 @@ export default function Deposits({ intent }) {
           onDeletePayment={(p) => removePayment(open, p)}
         />
       )}
+      {collecting && (
+        <CollectModal
+          o={collecting}
+          onClose={() => setCollecting(null)}
+          onDone={(saved) => {
+            setCollecting(null);
+            toast(
+              saved.receipt_no
+                ? `Collected · sale ${saved.receipt_no}${saved.sale_credit ? ', the rest is a credit' : ''}`
+                : 'Marked collected',
+            );
+            after(saved);
+          }}
+        />
+      )}
       {modal && <FormModal {...modal} onClose={() => setModal(null)} />}
     </>
   );
@@ -440,6 +458,20 @@ function SlipModal({ o, onClose, edit, me, money, onEdit, onPay, onRefund, onSta
           Online order: the customer says they paid <b>{money(o.claimed_amount || 0)}</b>
           {o.claimed_method ? ` by ${o.claimed_method}` : ''}
           {o.claimed_ref ? ` (ref ${o.claimed_ref})` : ''}. Check the money, then confirm it.
+        </div>
+      )}
+      {o.status === 'collected' && o.receipt_no && (
+        <div className="pf-banner">
+          {o.sale_voided ? (
+            <>
+              Its sale <b>{o.receipt_no}</b> was voided: the product went back to stock.
+            </>
+          ) : (
+            <>
+              Collected as sale <b>{o.receipt_no}</b>: the product left stock
+              {o.sale_credit && o.balance > 0 ? ' and the rest is a credit' : ''}.
+            </>
+          )}
         </div>
       )}
       <CococeDeposit order={o} company={o.company} terms={o.terms} imageUrl={o.has_image ? imgUrl(o) : null} />
@@ -505,7 +537,7 @@ function SlipModal({ o, onClose, edit, me, money, onEdit, onPay, onRefund, onSta
             ))}
           </select>
         )}
-        {edit && o.paid > 0 && (
+        {edit && o.paid > 0 && (!o.sale_id || o.sale_voided) && (
           <button onClick={onRefund}>Give money back</button>
         )}
         {edit && (
@@ -514,7 +546,7 @@ function SlipModal({ o, onClose, edit, me, money, onEdit, onPay, onRefund, onSta
             Edit
           </button>
         )}
-        {edit && (o.status === 'pending' || o.balance > 0) && o.status !== 'cancelled' && (
+        {edit && (o.status === 'pending' || o.balance > 0) && o.status !== 'cancelled' && !o.sale_id && (
           <button onClick={onPay}>
             <Wallet />
             {o.status === 'pending' ? 'Confirm deposit' : 'Record payment'}
@@ -527,6 +559,136 @@ function SlipModal({ o, onClose, edit, me, money, onEdit, onPay, onRefund, onSta
         >
           <Printer />
           Print A4
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
+/* ---------------- collect: the product leaves stock and the order becomes a sale ---------------- */
+
+function CollectModal({ o, onClose, onDone }) {
+  const { money, feature } = useApp();
+  const [catalog, setCatalog] = useState([]);
+  const [stockId, setStockId] = useState(o.item_id ? String(o.item_id) : '');
+  const [serials, setSerials] = useState(null);
+  const [picked, setPicked] = useState([]);
+  const [noSale, setNoSale] = useState(false);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    api('/catalog')
+      .then(setCatalog)
+      .catch((e) => setError(e.message));
+  }, []);
+  const item = catalog.find((i) => String(i.id) === stockId);
+  const tracks = feature('serials') && item?.track_serials;
+  useEffect(() => {
+    setPicked([]);
+    setSerials(null);
+    if (tracks)
+      api(`/catalog/${item.id}/serials`)
+        .then(setSerials)
+        .catch((e) => setError(e.message));
+  }, [stockId, tracks]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const methods = [...new Set(o.payments.filter((p) => p.amount > 0).map((p) => p.method).filter(Boolean))];
+  const paid = Math.min(o.paid, o.total);
+
+  async function collect() {
+    setError('');
+    if (!noSale) {
+      if (!stockId) return setError('Choose the stock item the client took');
+      if (tracks && picked.length !== Number(o.qty))
+        return setError(`Tick ${o.qty} serial number(s) of the unit(s) the client took`);
+      if (item && !tracks && item.quantity < o.qty)
+        return setError(`Only ${item.quantity} ${item.unit} of ${item.name} in stock`);
+    }
+    setBusy(true);
+    try {
+      const after = await api('/deposits/' + o.id, {
+        method: 'PUT',
+        body: noSale
+          ? { status: 'collected', no_sale: true }
+          : { status: 'collected', collect_stock_id: stockId, serial_ids: picked },
+      });
+      onDone(after);
+    } catch (e) {
+      setError(e.message);
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal title={`Collect ${o.number}`} onClose={onClose} front>
+      {!noSale && (
+        <>
+          <p className="hint">
+            The product leaves stock and the order becomes a sale with a receipt.{' '}
+            {paid > 0 ? (
+              <>
+                The {money(paid)} paid goes in the sale as <b>{methods.join(' + ') || 'Cash'}</b>
+              </>
+            ) : (
+              <>Nothing was paid yet</>
+            )}
+            {o.balance > 0 ? (
+              <>
+                {paid > 0 ? '; the' : ', so the'} balance of <b className="neg">{money(o.balance)}</b> becomes a
+                credit for {o.client_name}.
+              </>
+            ) : (
+              '.'
+            )}
+          </p>
+          <label>
+            Stock item the client took
+            {o.item_id ? (
+              <span className="sub" style={{ display: 'block' }}>
+                {item ? `${item.name} · ${item.quantity} ${item.unit} in stock` : o.product_name || o.description}
+              </span>
+            ) : (
+              <ProductSearch catalog={catalog} value={stockId} onPick={setStockId} />
+            )}
+          </label>
+          {tracks && (
+            <div className="credit-serials" style={{ marginTop: 8 }}>
+              <span className="sub">
+                Tick the serial number(s): {picked.length} of {o.qty}
+              </span>
+              {serials && serials.length === 0 && (
+                <span className="sub neg">No serial numbers of this product are in stock.</span>
+              )}
+              {(serials || []).map((x) => (
+                <label key={x.id} className="check">
+                  <input
+                    type="checkbox"
+                    checked={picked.includes(x.id)}
+                    onChange={() =>
+                      setPicked((p) => (p.includes(x.id) ? p.filter((y) => y !== x.id) : [...p, x.id]))
+                    }
+                  />
+                  <span>{x.serial}</span>
+                </label>
+              ))}
+            </div>
+          )}
+        </>
+      )}
+      <label className="check" style={{ marginTop: 10 }}>
+        <input type="checkbox" checked={noSale} onChange={(e) => setNoSale(e.target.checked)} />
+        <span>
+          Don't make a sale
+          <small>Only mark it collected: no stock goes out and no receipt is made.</small>
+        </span>
+      </label>
+      <p className="error">{error}</p>
+      <div className="row end">
+        <button type="button" onClick={onClose}>
+          Cancel
+        </button>
+        <button className="primary" disabled={busy} onClick={collect}>
+          {busy ? 'Saving…' : noSale ? 'Mark collected' : 'Collect and make the sale'}
         </button>
       </div>
     </Modal>

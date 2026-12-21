@@ -91,6 +91,15 @@ All of these are **off** until an admin switches them on. A feature that's off i
 
 Staff access to Sales, Customers, Suppliers and Expenses is set on the **Staff** page, the same way as Stock, Loans and Credits.
 
+## Dashboard lock, analytics, reminders and reviews
+
+- **Sign-in opens on Sales.** Dashboard, Analytics and the personal dashboard ask for the password again each time they are opened.
+- **Analytics** shows income, profit or loss and money in and out per day, week, month or year, with monthly targets.
+- **Reminders** lists customers who owe money, deposit orders that are due and past buyers to follow up, with a WhatsApp message ready.
+- **Product reviews** sent on the store appear only after they are approved in Storefront.
+- **Recently deleted** (Activity page) restores deleted records and voided sales for 72 hours. It works with the local SQLite file only, not with Turso or MySQL.
+- **Sign-in codes by email** (Settings) need the SMTP settings below.
+
 ## Email alerts setup
 
 1. Copy `.env.example` to `.env`.

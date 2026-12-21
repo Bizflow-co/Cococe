@@ -1,6 +1,8 @@
 import nodemailer from 'nodemailer';
 import { db, getSetting, setSetting, listDebts, stockStatus, today } from './db.js';
 import { pushToStaff, dashboardLink } from './push.js';
+import { depositsDue, depositsToday } from './deposits.js';
+import { dailySummary } from './analytics.js';
 
 const env = process.env;
 
@@ -11,6 +13,8 @@ export function emailConfigured() {
 function recipient() {
   return getSetting('notify_email') || env.NOTIFY_EMAIL || '';
 }
+/** The admin's alerts address (Settings → Email notifications). */
+export const adminEmail = recipient;
 
 function reminderDays() {
   return Number(getSetting('reminder_days') ?? env.REMINDER_DAYS ?? 3);
@@ -90,13 +94,86 @@ export function collectAlerts() {
   };
 }
 
-/** Builds and sends the daily digest. Returns what happened. */
+/** Yesterday's business in the morning email: income, profit or loss, cash, target, restock. */
+function summaryHtml(s, cur) {
+  const t = s.totals;
+  const m = (n) => `${esc(cur)} ${money(n)}`.trim();
+  const loss = t.netProfit < 0;
+  const row = (label, value, strong) =>
+    `<tr><td style="padding:5px 12px 5px 0;color:#555">${label}</td><td style="padding:5px 0;text-align:right${strong ? ';font-weight:bold' : ''}">${value}</td></tr>`;
+  let h = `<h2 style="margin:0 0 4px">${esc(s.label)}</h2>`;
+  h += `<p style="font-size:22px;margin:4px 0 12px;font-weight:bold;color:${loss ? '#c0392b' : '#15803d'}">${loss ? 'Loss' : 'Profit'}: ${m(Math.abs(t.netProfit))}</p>`;
+  h += '<table style="border-collapse:collapse;font-size:14px;min-width:300px">';
+  if (s.features.sales) {
+    h += row(`Income (${t.transactions} sale(s))`, m(t.revenue));
+    h += row('Cost of products sold', '− ' + m(t.cost));
+    h += row('Gross profit', m(t.grossProfit), true);
+  }
+  h += row('Expenses', '− ' + m(t.expenses));
+  h += row(loss ? 'Loss' : 'Net profit', m(t.netProfit), true);
+  h += row('Money in', m(t.moneyIn));
+  h += row('Money out', m(t.moneyOut));
+  h += row('Cash book closing', m(s.cash.closing));
+  h += row(
+    'Cash counted',
+    !s.cash.counted
+      ? '<span style="color:#d35400">not counted</span>'
+      : Math.abs(s.cash.difference) < 0.01
+        ? '<span style="color:#15803d">matches ✔</span>'
+        : `<b style="color:#c0392b">${s.cash.difference < 0 ? 'short' : 'over'} by ${m(Math.abs(s.cash.difference))}</b>`,
+  );
+  h += '</table>';
+  const g = s.target;
+  if (g.sales || g.profit) {
+    const bar = (label, now, goal) => {
+      if (!goal) return '';
+      const pct = Math.max(0, Math.min(100, Math.round((now / goal) * 100)));
+      return `<p style="margin:10px 0 4px">${label}: <b>${m(now)}</b> of ${m(goal)} (${pct}%)</p>
+        <div style="background:#eee;border-radius:6px;height:10px;width:300px"><div style="background:#15803d;height:10px;border-radius:6px;width:${pct * 3}px"></div></div>`;
+    };
+    h += `<h3 style="margin:18px 0 0">Target for ${esc(g.label)} (day ${g.passed} of ${g.daysIn})</h3>`;
+    h += bar('Sales', g.revenue, g.sales) + bar('Profit', g.netProfit, g.profit);
+  }
+  const r = s.stock.restock;
+  if (r.length) {
+    h +=
+      `<h3 style="margin:18px 0 6px">🔁 Restock soon (${r.length})</h3>` +
+      table(
+        ['Product', 'Left', 'Sells / week', 'Runs out in', 'Order'],
+        r.slice(0, 12).map((x) => [
+          esc(x.name),
+          x.quantity,
+          x.perWeek,
+          x.daysLeft <= 0 ? '<b style="color:#c0392b">out now</b>' : `${x.daysLeft} day(s)`,
+          `<b>${x.order}</b>`,
+        ]),
+      );
+  }
+  if (s.stock.slowCount)
+    h += `<p>🐢 ${s.stock.slowCount} product(s) haven't sold in ${s.stock.slowDays} days: ${m(s.stock.slowValue)} tied up in stock. See Analytics.</p>`;
+  return h + '<hr style="border:0;border-top:1px solid #eee;margin:20px 0">';
+}
+
+/** Builds and sends the daily email: yesterday's business summary, then what needs attention. */
 export async function sendDigest({ force = false } = {}) {
   const a = collectAlerts();
-  const total = a.stock.length + a.loans.length + a.credits.length;
-  if (total === 0 && !force) return { sent: false, reason: 'Nothing needs attention.' };
+  const due = depositsDue();
+  const total = a.stock.length + a.loans.length + a.credits.length + due.length;
+  let summary = null;
+  try {
+    summary = dailySummary();
+  } catch (e) {
+    console.error('Daily summary failed:', e.message);
+  }
+  const busy =
+    summary && (summary.totals.revenue || summary.totals.moneyIn || summary.totals.moneyOut || summary.stock.restock.length);
+  if (total === 0 && !busy && !force) return { sent: false, reason: 'Nothing happened and nothing needs attention.' };
 
-  let html = `<div style="font-family:sans-serif"><h2>Max Computer daily alerts – ${today()}</h2>`;
+  const shopName = getSetting('shop_name') || 'COCOCE Ltd';
+  const cur = getSetting('currency') || env.CURRENCY || '';
+  let html = `<div style="font-family:sans-serif">`;
+  if (summary) html += summaryHtml(summary, cur);
+  html += `<h2>${esc(shopName)} alerts – ${today()}</h2>`;
   if (total === 0) html += '<p>Everything looks good. No low stock and nothing due soon.</p>';
 
   if (a.stock.length) {
@@ -136,9 +213,23 @@ export async function sendDigest({ force = false } = {}) {
         ]),
       );
   }
+  if (due.length) {
+    const when = { overdue: '<b style="color:#c0392b">overdue</b>', today: '<b style="color:#d35400">due today</b>', tomorrow: 'due tomorrow' };
+    html +=
+      `<h3>🧾 Orders with a deposit: balance due (${due.length})</h3>` +
+      table(
+        ['Order', 'Client', 'Product', 'Balance', 'Due date', 'When'],
+        due.map((o) => [esc(o.order_no), `${esc(o.customer_name)}${o.phone ? ' · ' + esc(o.phone) : ''}`, esc(o.product), money(o.balance), o.due_date, when[o.when]]),
+      );
+  }
+  const newDeposits = depositsToday();
+  if (newDeposits) html += `<p>Orders with a deposit placed today: <b>${newDeposits}</b></p>`;
   html += `<p style="color:#888;font-size:12px">Loans/credits shown when due within ${a.reminderDays} day(s) or overdue.</p></div>`;
 
-  const subject = `Max Computer alerts: ${a.stock.length} stock, ${a.loans.length} loans, ${a.credits.length} credits`;
+  const alerts = `${a.stock.length} stock, ${a.loans.length} loans, ${a.credits.length} credits${due.length ? `, ${due.length} deposit orders due` : ''}`;
+  const subject = summary
+    ? `${shopName} daily summary ${summary.day}: ${summary.totals.netProfit < 0 ? 'loss' : 'profit'} ${cur} ${money(Math.abs(summary.totals.netProfit))} · alerts: ${alerts}`
+    : `${shopName} alerts: ${alerts}`;
   return send(subject, html);
 }
 
@@ -267,6 +358,17 @@ export async function checkSmtp() {
       );
     throw new Error("Can't reach the email server: " + String(e.message).slice(0, 120));
   }
+}
+
+/** Emails a file (e.g. the daily backup). Throws when it can't be sent. */
+export async function emailFile(to, subject, html, attachment) {
+  await getTransporter().sendMail({
+    from: env.SMTP_FROM || env.SMTP_USER,
+    to,
+    subject,
+    html,
+    attachments: [attachment],
+  });
 }
 
 /** Emails a customer their 6-digit sign-in code. Throws when the email can't be sent. */

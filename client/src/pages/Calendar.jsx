@@ -33,36 +33,63 @@ const mondayOf = (s) => {
   const d = parse(s);
   return addDays(s, -((d.getDay() + 6) % 7));
 };
+/** Every day the month's page shows: whole weeks, Monday to Sunday. */
+const monthDays = (month) => {
+  const [y, m] = month.split('-').map(Number);
+  const last = addDays(mondayOf(toStr(new Date(y, m, 0, 12))), 6);
+  const days = [];
+  for (let d = mondayOf(month + '-01'); d <= last; d = addDays(d, 1)) days.push(d);
+  return days;
+};
+const monthOf = (d) => d.slice(0, 7);
+const addMonths = (m, n) => monthOf(toStr(new Date(Number(m.slice(0, 4)), Number(m.slice(5)) - 1 + n, 1, 12)));
+const endOf = (m) => toStr(new Date(Number(m.slice(0, 4)), Number(m.slice(5)), 0, 12));
+const monthLabel = (m) => parse(m + '-01').toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
+const MAX_DOTS = 3;
+const POP_WIDTH = 270;
 const longDate = (s) =>
   parse(s).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
 
-/** Personal › Calendar: the admin's daily plan plus personal loan/credit due dates. */
+/**
+ * Personal › Calendar: two small months side by side with the admin's plans and personal loan/credit
+ * due dates as dots. Pointing at a day (or pressing it) shows what has to be done that day.
+ */
 export default function Calendar({ intent }) {
   const { money, toast } = useApp();
   const today = todayStr();
   const [day, setDay] = useState(today);
+  const [view, setView] = useState(monthOf(today)); // the first of the two months shown
+  const [pop, setPop] = useState(null); // the day whose details are open: { day, pinned, style }
   const [plans, setPlans] = useState([]);
   const [debts, setDebts] = useState([]);
   const [form, setForm] = useState({ title: '', time: '', tag: 'personal', note: '' });
   const [editing, setEditing] = useState(null);
   const [error, setError] = useState('');
   const titleRef = useRef();
+  const dayRef = useRef();
+  const calRef = useRef();
+  const popRef = useRef();
+  const closing = useRef();
 
-  const weekStart = mondayOf(day);
-  const weekEnd = addDays(weekStart, 6);
-  const week = useMemo(
-    () => DOW.map((dow, i) => ({ dow, date: addDays(weekStart, i) })),
-    [weekStart],
-  );
+  const next = addMonths(view, 1);
+  const months = useMemo(() => [view, next].map((m) => ({ month: m, cells: monthDays(m) })), [view, next]);
+  const first = view + '-01';
+  const last = endOf(next);
+  const month = monthOf(day);
+  const monthEnd = endOf(month);
 
   const load = useCallback(() => {
-    api(`/personal/plans?from=${weekStart}&to=${weekEnd}`)
-      .then(setPlans)
-      .catch((e) => toast(e.message));
-  }, [weekStart, weekEnd, toast]);
-  useEffect(() => {
-    load();
-  }, [load]);
+    let live = true;
+    // today's plans are always needed (for "done today"), also while looking at other months
+    const other = today < first || today > last ? api(`/personal/plans?from=${today}&to=${today}`) : [];
+    Promise.all([api(`/personal/plans?from=${first}&to=${last}`), other])
+      .then(([a, b]) => live && setPlans([...a, ...b]))
+      .catch((e) => live && toast(e.message));
+    return () => {
+      live = false;
+    };
+  }, [first, last, today, toast]);
+  useEffect(() => load(), [load]);
   useEffect(() => {
     Promise.all([api('/personal/loans'), api('/personal/credits')])
       .then(([l, c]) => setDebts([...l, ...c].filter((d) => d.status !== 'paid')))
@@ -73,14 +100,80 @@ export default function Calendar({ intent }) {
     if (intent?.action === 'add') titleRef.current?.focus();
   }, [intent]);
 
+  const popOpen = Boolean(pop);
+  useEffect(() => {
+    if (!popOpen) return;
+    const away = (e) => {
+      if (!popRef.current?.contains(e.target) && !e.target.closest?.('.month-grid button')) setPop(null);
+    };
+    const esc = (e) => e.key === 'Escape' && setPop(null);
+    const close = () => setPop(null);
+    document.addEventListener('pointerdown', away);
+    document.addEventListener('keydown', esc);
+    window.addEventListener('resize', close);
+    return () => {
+      document.removeEventListener('pointerdown', away);
+      document.removeEventListener('keydown', esc);
+      window.removeEventListener('resize', close);
+    };
+  }, [popOpen]);
+  useEffect(() => () => clearTimeout(closing.current), []);
+
   const dayPlans = plans.filter((p) => p.day === day);
   const todays = plans.filter((p) => p.day === today);
   const doneToday = todays.filter((p) => p.done).length;
   const dueByDay = (d) => debts.filter((x) => x.due_date === d);
   const dueList = debts
-    .filter((d) => d.due_date <= weekEnd)
+    .filter((d) => d.due_date <= monthEnd)
     .sort((a, b) => a.due_date.localeCompare(b.due_date));
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
+
+  /** Shows two months starting with `m`; the picked day moves along when it would be out of sight. */
+  const showMonths = (m) => {
+    const inView = (d) => [m, addMonths(m, 1)].includes(monthOf(d));
+    setPop(null);
+    setView(m);
+    if (!inView(day)) setDay(inView(today) ? today : m + '-01');
+  };
+  const toDay = () => dayRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  const pick = (d) => {
+    setDay(d);
+    if (![view, next].includes(monthOf(d))) setView(monthOf(d));
+    toDay();
+  };
+  const goToday = () => {
+    setPop(null);
+    setDay(today);
+    setView(monthOf(today));
+  };
+  const itemsOf = (d) => [
+    ...dueByDay(d).map((x) => ({
+      key: 'd' + x.id,
+      tag: x.kind,
+      text: `${x.kind === 'loan' ? 'Pay' : 'Collect from'} ${x.person}`,
+      note: `${money(x.balance)} remaining`,
+    })),
+    ...plans
+      .filter((p) => p.day === d)
+      .sort((a, b) => (a.time || '99:99').localeCompare(b.time || '99:99') || a.id - b.id)
+      .map((p) => ({ key: p.id, tag: p.tag, done: p.done, time: p.time, text: p.title, note: p.note })),
+  ];
+
+  /** Opens the details next to a day: below it, or above when there is no room below. */
+  const openPop = (d, cell, pinned) => {
+    clearTimeout(closing.current);
+    const box = calRef.current.getBoundingClientRect();
+    const c = cell.getBoundingClientRect();
+    const width = Math.min(POP_WIDTH, box.width - 16);
+    const left = Math.max(8, Math.min(c.left - box.left + c.width / 2 - width / 2, box.width - width - 8));
+    const up = window.innerHeight - c.bottom < 260 && c.top > 260;
+    const place = up ? { bottom: box.bottom - c.top + 4 } : { top: c.bottom - box.top + 4 };
+    setPop({ day: d, pinned, style: { width, left, ...place } });
+  };
+  const closeSoon = () => {
+    clearTimeout(closing.current);
+    closing.current = setTimeout(() => setPop((p) => (p?.pinned ? p : null)), 180);
+  };
 
   async function add(e) {
     e.preventDefault();
@@ -139,7 +232,130 @@ export default function Calendar({ intent }) {
           }}
         />
       )}
-      <div className="grid kpis">
+      <div className="card cal-month" ref={calRef}>
+        <div className="cal-bar">
+          <div className="cal-legend">
+            {TAGS.map(([v, l]) => (
+              <span key={v}>
+                <i className={`cal-dot tag-${v}`} />
+                {l}
+              </span>
+            ))}
+          </div>
+          <div className="row" style={{ marginTop: 0 }}>
+            <button className="small" onClick={() => showMonths(addMonths(view, -1))} aria-label="Previous month">
+              <ChevronLeft />
+            </button>
+            <button className="small" onClick={goToday} disabled={day === today && view === monthOf(today)}>
+              Today
+            </button>
+            <button className="small" onClick={() => showMonths(next)} aria-label="Next month">
+              <ChevronRight />
+            </button>
+            <input
+              type="month"
+              value={view}
+              onChange={(e) => e.target.value && showMonths(e.target.value)}
+              aria-label="Go to month"
+            />
+          </div>
+        </div>
+        <div className="cal-months">
+          {months.map(({ month: m, cells }) => (
+            <div key={m}>
+              <h3 aria-live="polite">{monthLabel(m)}</h3>
+              <div className="month-head" aria-hidden="true">
+                {DOW.map((d) => (
+                  <span key={d}>{d}</span>
+                ))}
+              </div>
+              <div className="month-grid" role="group" aria-label={`${monthLabel(m)}: pick a day`}>
+                {cells.map((d) => {
+                  if (monthOf(d) !== m) return <span key={d} />;
+                  const items = itemsOf(d);
+                  const dots = items.length > MAX_DOTS ? items.slice(0, MAX_DOTS - 1) : items;
+                  return (
+                    <button
+                      key={d}
+                      type="button"
+                      aria-pressed={d === day}
+                      aria-current={d === today ? 'date' : undefined}
+                      aria-label={`${longDate(d)}: ${items.map((i) => i.text).join(', ') || 'nothing planned'}`}
+                      className={[
+                        items.length ? 'has' : '',
+                        d === today ? 'today' : '',
+                        d === day ? 'on' : '',
+                      ].join(' ')}
+                      onPointerEnter={(e) => {
+                        if (e.pointerType !== 'mouse') return;
+                        if (pop?.pinned && pop.day === d) return;
+                        if (items.length) openPop(d, e.currentTarget, false);
+                      }}
+                      onPointerLeave={closeSoon}
+                      onClick={(e) => {
+                        setDay(d);
+                        openPop(d, e.currentTarget, true);
+                      }}
+                    >
+                      <b>{parse(d).getDate()}</b>
+                      <span className="cal-dots">
+                        {dots.map((i) => (
+                          <i key={i.key} className={`cal-dot tag-${i.tag} ${i.done ? 'done' : ''}`} />
+                        ))}
+                        {items.length > dots.length && <small>+{items.length - dots.length}</small>}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+        </div>
+        {pop && (
+          <div
+            className="cal-pop"
+            ref={popRef}
+            style={pop.style}
+            role="group"
+            aria-label={`Details for ${longDate(pop.day)}`}
+            onPointerEnter={() => clearTimeout(closing.current)}
+            onPointerLeave={closeSoon}
+          >
+            <h4>
+              {pop.day === today ? 'Today · ' : ''}
+              {longDate(pop.day)}
+            </h4>
+            {itemsOf(pop.day).length === 0 && <p className="hint">Nothing to do on this day.</p>}
+            <ul>
+              {itemsOf(pop.day).map((i) => (
+                <li key={i.key} className={i.done ? 'done' : ''}>
+                  <i className={`cal-dot tag-${i.tag}`} />
+                  <span>
+                    <b>{i.text}</b>
+                    <small>
+                      {[i.time, TAGS.find(([v]) => v === i.tag)?.[1], i.done && 'Done'].filter(Boolean).join(' · ')}
+                    </small>
+                    {i.note && <small>{i.note}</small>}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <button
+              className="small"
+              onClick={() => {
+                setPop(null);
+                pick(pop.day);
+                titleRef.current?.focus({ preventScroll: true });
+              }}
+            >
+              <Plus />
+              Add or edit
+            </button>
+          </div>
+        )}
+      </div>
+
+      <div className="grid kpis" style={{ marginTop: 16 }}>
         <div className="card kpi-plain">
           <div className="label">Today's plan</div>
           <div className="value">
@@ -155,8 +371,8 @@ export default function Calendar({ intent }) {
             {money(debts.filter((d) => d.kind === 'loan').reduce((t, d) => t + d.balance, 0))}
           </div>
           <div className="note">
-            {debts.filter((d) => d.kind === 'loan' && d.due_date <= weekEnd).length} due by{' '}
-            {parse(weekEnd).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
+            {debts.filter((d) => d.kind === 'loan' && d.due_date <= monthEnd).length} due by{' '}
+            {parse(monthEnd).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
           </div>
         </div>
         <div className="card kpi-plain">
@@ -165,57 +381,14 @@ export default function Calendar({ intent }) {
             {money(debts.filter((d) => d.kind === 'credit').reduce((t, d) => t + d.balance, 0))}
           </div>
           <div className="note">
-            {debts.filter((d) => d.kind === 'credit' && d.due_date <= weekEnd).length} expected by{' '}
-            {parse(weekEnd).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
+            {debts.filter((d) => d.kind === 'credit' && d.due_date <= monthEnd).length} expected by{' '}
+            {parse(monthEnd).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
           </div>
         </div>
       </div>
 
       <div className="cal-layout">
-        <div className="card cal-main">
-          <div className="card-title">
-            <h3>
-              {parse(weekStart).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}
-            </h3>
-            <div className="row" style={{ marginTop: 0 }}>
-              <button
-                className="small"
-                onClick={() => setDay(addDays(day, -7))}
-                aria-label="Previous week"
-              >
-                <ChevronLeft />
-              </button>
-              <button className="small" onClick={() => setDay(today)} disabled={day === today}>
-                Today
-              </button>
-              <button
-                className="small"
-                onClick={() => setDay(addDays(day, 7))}
-                aria-label="Next week"
-              >
-                <ChevronRight />
-              </button>
-            </div>
-          </div>
-
-          <div className="week-strip" role="group" aria-label="Pick a day">
-            {week.map((w) => {
-              const has = plans.some((p) => p.day === w.date) || dueByDay(w.date).length > 0;
-              return (
-                <button
-                  key={w.date}
-                  aria-pressed={w.date === day}
-                  className={`${w.date === day ? 'on' : ''} ${w.date === today ? 'today' : ''}`}
-                  onClick={() => setDay(w.date)}
-                >
-                  <small>{w.dow}</small>
-                  <b>{parse(w.date).getDate()}</b>
-                  <i className={has ? 'dot' : ''} />
-                </button>
-              );
-            })}
-          </div>
-
+        <div className="card cal-main" ref={dayRef}>
           <h4 className="cal-day">
             {day === today ? 'Today · ' : ''}
             {longDate(day)}
@@ -317,17 +490,17 @@ export default function Calendar({ intent }) {
 
         <div className="card cal-side">
           <div className="card-title">
-            <h3>Due this week</h3>
+            <h3>Due by the end of {parse(month + '-01').toLocaleDateString('en-GB', { month: 'long' })}</h3>
           </div>
           {dueList.length === 0 && (
-            <p className="hint">No personal loans or credits due this week.</p>
+            <p className="hint">No personal loans or credits due by then.</p>
           )}
           <ul className="list">
             {dueList.map((d) => (
               <li
                 key={d.id}
                 style={{ cursor: 'pointer' }}
-                onClick={() => setDay(d.due_date < weekStart ? today : d.due_date)}
+                onClick={() => pick(d.due_date)}
               >
                 <span className={`ico ${d.kind === 'loan' ? 'loans' : 'credits'}`}>
                   {d.kind === 'loan' ? <HandCoins /> : <Wallet />}

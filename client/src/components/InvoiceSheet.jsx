@@ -19,6 +19,11 @@ export function invoiceFileName(client, number) {
   return `${who}-${no}-COCOCE`;
 }
 
+/** The credit line at the foot of a printed document. */
+export function PoweredBy({ className = '' }) {
+  return <p className={`powered-by ${className}`.trim()}>{POWERED_BY}</p>;
+}
+
 /** Phones and tablets: their browsers don't print hidden frames reliably, so they get a print page. */
 const isTouchDevice = () =>
   window.matchMedia?.('(pointer: coarse)').matches ||
@@ -54,7 +59,9 @@ const whenStyled = (doc) =>
             l.onerror = r;
           }),
     ),
-  ).then(() => new Promise((r) => setTimeout(r, 150)));
+  )
+    .then(() => new Promise((r) => setTimeout(r, 150)))
+    .then(() => doc.fonts?.ready); // fonts of the document itself
 
 /**
  * Prints only the document (receipt, proforma, delivery note, agreement) on A4.
@@ -73,10 +80,8 @@ export function printInvoice(name = 'Invoice') {
     document.title = oldTitle;
     return;
   }
-  // Sized like the printable A4 area (210×297mm minus @page margins) so the sheet can be measured.
-  // Edge-to-edge designs (.full) use the whole page.
-  const full = el.classList.contains('full');
-  const [pw, ph] = full ? [210, 296] : [182, 273];
+  // Sized like an A4 page so the sheet can be measured. Pages have no margins (see @page in style.css).
+  const [pw, ph] = [210, 297];
   const styles = [...document.querySelectorAll('style, link[rel="stylesheet"]')]
     .map((n) => n.outerHTML)
     .join('');
@@ -356,8 +361,8 @@ export function InvoiceSheet({
                   ))}
                 </td>
                 <td className="q">{l.qty}</td>
-                <td className="m">{amount(l.unit_price)}</td>
-                <td className="m">{amount(l.qty * l.unit_price)}</td>
+                <td className="m">{l.free ? '' : amount(l.unit_price)}</td>
+                <td className="m">{l.free ? 'Included' : amount(l.qty * l.unit_price)}</td>
               </tr>
             ))}
           </tbody>

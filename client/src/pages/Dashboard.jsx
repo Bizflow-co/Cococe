@@ -1,15 +1,25 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, ChevronLeft, ChevronRight, HandCoins, Package, Wallet, History } from 'lucide-react';
-import { api, dueText, todayStr, useApp } from '../lib.js';
-import { Badge } from '../components/ui.jsx';
+import {
+  AlertTriangle,
+  ArrowLeftRight,
+  ChevronLeft,
+  ChevronRight,
+  HandCoins,
+  Package,
+  Wallet,
+  History,
+} from 'lucide-react';
+import { api, dueText, isAdmin, todayStr, useApp } from '../lib.js';
+import { Badge, FormModal } from '../components/ui.jsx';
 import { COLORS, Donut, FlowChart, Spark, Trend } from '../components/charts.jsx';
 import CashBook from './CashBook.jsx';
 import { DepositBadge } from './Deposits.jsx';
 import { ClipboardList, ImageIcon } from 'lucide-react';
+import AccountTransactions from './AccountTransactions.jsx';
 import { Calc, cashParts } from './calc.jsx';
 
 export default function Dashboard() {
-  const { money, toast, go } = useApp();
+  const { me, money, toast, go } = useApp();
   const [d, setD] = useState(null);
   const [loadError, setLoadError] = useState('');
   const [retry, setRetry] = useState(0);
@@ -19,6 +29,7 @@ export default function Dashboard() {
   const [loadedDate, setLoadedDate] = useState(date);
   const [tab, setTab] = useState('overview'); // overview | cash
   const [accountTab, setAccountTab] = useState('cash');
+  const [moving, setMoving] = useState(null); // the "Move money" form
 
   useEffect(() => {
     let active = true;
@@ -158,14 +169,13 @@ export default function Dashboard() {
       ? 'yesterday'
       : p.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
   })();
-  // income − expenses per month of the year (small chart on the cash cards)
-  // (Sales and Expenses are optional shop features; when they are off, d.sales / d.expenses are missing.)
-  const netByMonth =
-    d.cash && d.sales
-      ? d.sales.timeline.map((b, i) => ({
-          net: (b.revenue || 0) - (d.expenses?.timeline[i]?.amount || 0),
-        }))
-      : [];
+  // income − expenses per month of the year (small chart on the cash cards); left empty when Sales or
+  // Expenses is off in Settings or hidden from this person, as one side alone is not the net
+  const netByMonth = d.cash && d.sales && d.expenses
+    ? d.sales.timeline.map((b, i) => ({
+        net: (b.revenue || 0) - (d.expenses.timeline[i]?.amount || 0),
+      }))
+    : [];
   const monthLabel = isToday
     ? 'this month'
     : 'in ' +
@@ -176,8 +186,37 @@ export default function Dashboard() {
   const accounts = d.cash?.accounts || [];
   const activeAccount = accounts.find((account) => account.id === accountTab) || accounts[0];
 
+  /** Money taken from one payment method to another (bank to MoMo…): no income, no expense. */
+  function moveMoney() {
+    const options = accounts.map((x) => [x.id, `${x.label} (${money(x.closing)})`]);
+    const label = (id) => accounts.find((x) => x.id === id)?.label;
+    // a negative payment method is the one that needs the money; take it from the fullest other one
+    const to = activeAccount.closing < 0 ? activeAccount : accounts.find((x) => x.id !== activeAccount.id);
+    const from = accounts.filter((x) => x.id !== to.id).sort((x, y) => y.closing - x.closing)[0];
+    setMoving({
+      title: 'Move money',
+      intro:
+        'Record money that really moved between your own payment methods, such as from the bank to MoMo. It changes both balances and does not count as income or an expense.',
+      fields: [
+        { name: 'account', label: 'From', type: 'select', options },
+        { name: 'to_account', label: 'To', type: 'select', options },
+        { name: 'amount', label: 'Amount', type: 'number', step: '0.01', min: 0.01, required: true },
+        { name: 'day', label: 'Day it moved', type: 'date', required: true },
+        { name: 'note', label: 'Note (optional)', full: true },
+      ],
+      initial: { account: from.id, to_account: to.id, day: dataDate },
+      submitLabel: 'Move money',
+      onSave: async (v) => {
+        await api('/cashbook/moves', { method: 'POST', body: { ...v, kind: 'transfer' } });
+        toast(`Moved ${money(Number(v.amount))} from ${label(v.account)} to ${label(v.to_account)}`);
+        setRetry((n) => n + 1);
+      },
+    });
+  }
+
   return (
     <div className="dashboard" aria-busy={loading}>
+      {moving && <FormModal {...moving} onClose={() => setMoving(null)} />}
       <div className="report-controls">
         <div className="period-nav">
           <button className="ghost" onClick={() => shift(-1)} aria-label="Previous day">
@@ -249,6 +288,11 @@ export default function Dashboard() {
           <div className="dashboard-account-heading">
             <h2 id="dashboard-account-title">Balances by payment method</h2>
             <span>{selectedDayLabel}</span>
+            {isAdmin(me) && d.cash.started && (
+              <button type="button" className="small" onClick={moveMoney}>
+                <ArrowLeftRight /> Move money
+              </button>
+            )}
           </div>
           <div className="dashboard-account-tabs" role="tablist" aria-label="Payment account">
             {accounts.map((account) => (
@@ -263,7 +307,7 @@ export default function Dashboard() {
                 onClick={() => setAccountTab(account.id)}
               >
                 <span>{account.label}</span>
-                <strong>{money(account.closing)}</strong>
+                <strong className={account.closing < 0 ? 'neg' : ''}>{money(account.closing)}</strong>
               </button>
             ))}
           </div>
@@ -276,7 +320,7 @@ export default function Dashboard() {
             <dl>
               <div>
                 <dt>Opening balance</dt>
-                <dd>{money(activeAccount.opening)}</dd>
+                <dd className={activeAccount.opening < 0 ? 'neg' : ''}>{money(activeAccount.opening)}</dd>
               </div>
               <div>
                 <dt>Received {dayLabel}</dt>
@@ -288,10 +332,17 @@ export default function Dashboard() {
               </div>
               <div className="current">
                 <dt>Closing balance</dt>
-                <dd>{money(activeAccount.closing)}</dd>
+                <dd className={activeAccount.closing < 0 ? 'neg' : ''}>{money(activeAccount.closing)}</dd>
               </div>
             </dl>
             <p>Internal transfers affect the balance but are excluded from received and paid-out totals.</p>
+            <AccountTransactions
+              key={activeAccount.id}
+              account={activeAccount}
+              date={dataDate}
+              dayLabel={isToday ? 'Today' : selectedDayLabel}
+              version={d}
+            />
           </div>
         </section>
       )}
@@ -585,6 +636,7 @@ export default function Dashboard() {
 
       {/* Big chart + side card */}
       <div className="grid row-main">
+        {active && (
         <div className="card">
           <div className="chart-head">
             <div>
@@ -695,6 +747,7 @@ export default function Dashboard() {
             />
           )}
         </div>
+        )}
 
         {d.stock ? (
           <div className="card">

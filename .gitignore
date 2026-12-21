@@ -9,3 +9,6 @@ data/
 .vercel
 .env*
 !.env.example
+
+# daily backups made by the app (backup.js)
+backups/

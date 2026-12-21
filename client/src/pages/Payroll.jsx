@@ -1,13 +1,23 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Check, FileText, Pencil, Plus, Printer, Trash2, Undo2, Upload } from 'lucide-react';
-import { api, canEdit, isAdmin, todayStr, useApp, canDelete } from '../lib.js';
-import { Empty, FormModal } from '../components/ui.jsx';
+import {
+  ArchiveRestore,
+  Check,
+  FileText,
+  Pencil,
+  Plus,
+  Printer,
+  Trash2,
+  Undo2,
+  Upload,
+} from 'lucide-react';
+import { api, canDelete, canEdit, isAdmin, todayStr, useApp } from '../lib.js';
+import { Empty, FormModal, Modal } from '../components/ui.jsx';
 import { askConfirm } from '../dialog.jsx';
 import PayrollImportModal from './PayrollImportModal.jsx';
 import './payroll.css';
 import { POWERED_BY } from '../poweredBy.js';
 
-const fieldsFor = (period) => [
+const fieldsFor = (period, methods = []) => [
   { name: 'employee_name', label: 'Employee name', required: true, full: true },
   { name: 'phone', label: 'Telephone', type: 'tel' },
   { name: 'position', label: 'Position' },
@@ -19,6 +29,12 @@ const fieldsFor = (period) => [
     full: true,
   },
   { name: 'amount', label: 'Salary amount', type: 'number', min: 0.01, step: 'any', required: true },
+  {
+    name: 'payment_method',
+    label: 'Payment method (how they are paid)',
+    type: 'select',
+    options: methods.map((m) => [m, m]),
+  },
 ];
 
 export default function Payroll({ intent }) {
@@ -30,6 +46,7 @@ export default function Payroll({ intent }) {
   const [loading, setLoading] = useState(true);
   const [modal, setModal] = useState(null);
   const [importOpen, setImportOpen] = useState(false);
+  const [binOpen, setBinOpen] = useState(false);
   const [report, setReport] = useState(null);
   const [reportLoading, setReportLoading] = useState(false);
   const methods = (shop.payment_methods || 'Cash')
@@ -91,7 +108,7 @@ export default function Payroll({ intent }) {
     () =>
       setModal({
         title: 'Add payroll entry',
-        fields: fieldsFor(period),
+        fields: fieldsFor(period, methods),
         onSave: async (data) => {
           await api('/payroll', { method: 'POST', body: data });
           toast('Payroll entry added');
@@ -120,19 +137,34 @@ export default function Payroll({ intent }) {
   const openPayment = (row) =>
     setModal({
       title: `Pay ${row.employee_name}`,
+      intro: 'Pay all of it, or only part: the rest stays as a new pending entry to pay later.',
       fields: [
         { name: 'paid_on', label: 'Payment date', type: 'date', default: todayStr(), required: true },
+        {
+          name: 'amount',
+          label: `Amount paid now (of ${money(row.amount)})`,
+          type: 'number',
+          min: 0.01,
+          step: 'any',
+          default: row.amount,
+          required: true,
+        },
         {
           name: 'payment_method',
           label: 'Paid with',
           type: 'select',
           options: methods.map((method) => [method, method]),
+          default: row.payment_method || methods[0],
         },
         { name: 'reference', label: 'Receipt / approval reference', full: true },
       ],
       onSave: async (data) => {
-        await api(`/payroll/${row.id}/pay`, { method: 'POST', body: data });
-        toast('Payroll paid and added to expenses');
+        const r = await api(`/payroll/${row.id}/pay`, { method: 'POST', body: data });
+        toast(
+          r.rest
+            ? `Part paid and added to expenses · ${money(r.rest)} left to pay`
+            : 'Payroll paid and added to expenses',
+        );
         load();
       },
     });
@@ -154,9 +186,19 @@ export default function Payroll({ intent }) {
 
   const openMExpensePayment = (row) =>
     setModal({
-      title: `Mark M-expense paid`,
+      title: `Pay M-expense: ${row.description}`,
+      intro: 'Pay all of it, or only part: the rest stays as a new pending entry to pay later.',
       fields: [
         { name: 'paid_on', label: 'Payment date', type: 'date', default: todayStr(), required: true },
+        {
+          name: 'amount',
+          label: `Amount paid now (of ${money(row.amount)})`,
+          type: 'number',
+          min: 0.01,
+          step: 'any',
+          default: row.amount,
+          required: true,
+        },
         {
           name: 'payment_method',
           label: 'Paid with (payment method)',
@@ -166,8 +208,12 @@ export default function Payroll({ intent }) {
         },
       ],
       onSave: async (data) => {
-        await api(`/payroll/m-expenses/${row.id}/pay`, { method: 'POST', body: data });
-        toast('M-expense paid and added to expenses');
+        const r = await api(`/payroll/m-expenses/${row.id}/pay`, { method: 'POST', body: data });
+        toast(
+          r.rest
+            ? `Part paid and added to expenses · ${money(r.rest)} left to pay`
+            : 'M-expense paid and added to expenses',
+        );
         await load();
       },
     });
@@ -287,7 +333,7 @@ export default function Payroll({ intent }) {
                       <td>
                         {row.status === 'paid'
                           ? ['Paid', row.payment_method, row.reference].filter(Boolean).join(' · ')
-                          : 'Pending'}
+                          : ['Pending', row.payment_method].filter(Boolean).join(' · ')}
                       </td>
                       <td></td>
                     </tr>
@@ -432,6 +478,12 @@ export default function Payroll({ intent }) {
         />
         <span className="spacer" style={{ flex: 1 }} />
         {edit && (
+          <button onClick={() => setBinOpen(true)}>
+            <ArchiveRestore />
+            Recently deleted
+          </button>
+        )}
+        {edit && (
           <button onClick={() => setImportOpen(true)}>
             <Upload />
             Import
@@ -512,7 +564,9 @@ export default function Payroll({ intent }) {
                   <td>
                     {row.status === 'paid'
                       ? [row.payment_method, row.reference].filter(Boolean).join(' · ') || '—'
-                      : '—'}
+                      : row.payment_method
+                        ? `${row.payment_method} (to pay)`
+                        : '—'}
                   </td>
                   <td className="actions">
                     {edit && (
@@ -524,7 +578,7 @@ export default function Payroll({ intent }) {
                           onClick={() =>
                             setModal({
                               title: 'Edit payroll entry',
-                              fields: fieldsFor(period),
+                              fields: fieldsFor(period, methods),
                               initial: row,
                               onSave: async (data) => {
                                 await api(`/payroll/${row.id}`, { method: 'PUT', body: data });
@@ -712,6 +766,12 @@ export default function Payroll({ intent }) {
         </div>
       </section>
       {modal && <FormModal {...modal} onClose={() => setModal(null)} />}
+      {binOpen && (
+        <DeletedBin
+          onClose={() => setBinOpen(false)}
+          onRestored={(p) => (p && p !== period ? setPeriod(p) : load())}
+        />
+      )}
       {importOpen && (
         <PayrollImportModal
           onClose={() => setImportOpen(false)}
@@ -719,5 +779,147 @@ export default function Payroll({ intent }) {
         />
       )}
     </section>
+  );
+}
+
+/** Deleted salaries and M-expenses: nothing is lost, each can be put back in its month. */
+function DeletedBin({ onClose, onRestored }) {
+  const { money, toast } = useApp();
+  const [data, setData] = useState(null);
+  const [busy, setBusy] = useState(null);
+  const load = useCallback(
+    () =>
+      api('/payroll/deleted')
+        .then(setData)
+        .catch((e) => toast(e.message)),
+    [toast],
+  );
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  async function restore(path, label, force = false) {
+    setBusy(path);
+    try {
+      const r = await api(`/payroll/${path}/restore`, { method: 'POST', body: { force } });
+      toast(`${label} restored to ${r.period}`);
+      await load();
+      onRestored(r.period);
+    } catch (e) {
+      if (
+        /already has/.test(e.message) &&
+        (await askConfirm(`${e.message} Restore it anyway (it will be there twice)?`))
+      )
+        return restore(path, label, true);
+      if (!/already has/.test(e.message)) toast(e.message);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  const salaries = data?.payroll || [];
+  const bills = data?.m_expenses || [];
+  return (
+    <Modal title="Recently deleted · Payroll" onClose={onClose} wide>
+      <p className="hint" style={{ marginTop: 0 }}>
+        Deleted salaries and M-expenses stay here. Restore puts one back in its month as pending.
+      </p>
+      {!data ? (
+        <p className="hint">Loading…</p>
+      ) : (
+        <>
+          <h3 className="form-section">Salaries</h3>
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Employee</th>
+                  <th>Month</th>
+                  <th className="num">Amount</th>
+                  <th>Deleted</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {salaries.length === 0 && <Empty cols={5}>No deleted salaries.</Empty>}
+                {salaries.map((r) => (
+                  <tr key={r.id}>
+                    <td>
+                      <b>{r.employee_name}</b>
+                      <span className="sub">
+                        {[r.position, r.phone, r.payment_timing].filter(Boolean).join(' · ')}
+                      </span>
+                    </td>
+                    <td>{r.period}</td>
+                    <td className="num">{money(r.amount)}</td>
+                    <td>
+                      {r.deleted_at || '—'}
+                      {r.deleted_by && <span className="sub">by {r.deleted_by}</span>}
+                    </td>
+                    <td className="num">
+                      <button
+                        className="small primary"
+                        disabled={busy === String(r.id)}
+                        onClick={() => restore(String(r.id), r.employee_name)}
+                      >
+                        <Undo2 />
+                        Restore
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <h3 className="form-section">M-expenses</h3>
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Expense</th>
+                  <th>Month</th>
+                  <th className="num">Amount</th>
+                  <th>Deleted</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {bills.length === 0 && <Empty cols={5}>No deleted M-expenses.</Empty>}
+                {bills.map((r) => (
+                  <tr key={r.id}>
+                    <td>
+                      <b>{r.description}</b>
+                      <span className="sub">
+                        {[r.payee, r.contact, r.date_timing].filter(Boolean).join(' · ')}
+                      </span>
+                    </td>
+                    <td>{r.period}</td>
+                    <td className="num">{money(r.amount)}</td>
+                    <td>
+                      {r.deleted_at || r.updated_at || '—'}
+                      {r.deleted_by && <span className="sub">by {r.deleted_by}</span>}
+                    </td>
+                    <td className="num">
+                      <button
+                        className="small primary"
+                        disabled={busy === `m-expenses/${r.id}`}
+                        onClick={() => restore(`m-expenses/${r.id}`, r.description)}
+                      >
+                        <Undo2 />
+                        Restore
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+      <div className="row end" style={{ marginTop: 12 }}>
+        <button onClick={onClose}>Close</button>
+      </div>
+    </Modal>
   );
 }

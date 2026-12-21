@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   LayoutGrid,
@@ -41,11 +41,11 @@ import {
   BadgeCheck,
   MonitorDown,
   Banknote,
+  LineChart,
   BellRing,
   BellOff,
   SlidersHorizontal,
 } from 'lucide-react';
-import StorefrontAdmin from './pages/StorefrontAdmin.jsx';
 import { useInstall } from './pwa.js';
 import { useIdleLogout } from './idle.js';
 import { usePush, turnOnPush, turnOffPush } from './push.js';
@@ -204,14 +204,13 @@ function InstallAdminApp({ toast }) {
     </button>
   );
 }
-import Calendar from './pages/Calendar.jsx';
-import OnlineOrders from './pages/OnlineOrders.jsx';
-import Deposits from './pages/Deposits.jsx';
 import {
   api,
   AppContext,
   canView,
   canEdit,
+  canSeeDashboard,
+  canSeeAnalytics,
   isAdmin,
   hasFeature,
   setUnauthorizedHandler,
@@ -219,14 +218,6 @@ import {
   dueText,
   useApp as useCtx,
 } from './lib.js';
-import Sales from './pages/Sales.jsx';
-import Proformas, { Deliveries } from './pages/Proformas.jsx';
-import Customers from './pages/Customers.jsx';
-import Purchases from './pages/Purchases.jsx';
-import Expenses from './pages/Expenses.jsx';
-import Payroll from './pages/Payroll.jsx';
-import Warranty from './pages/Warranty.jsx';
-import TradeIns from './pages/TradeIns.jsx';
 import { Badge, FormModal, Modal, Toast } from './components/ui.jsx';
 import AuthPage from './pages/AuthPage.jsx';
 
@@ -244,7 +235,7 @@ function SignedOut({ idle, onLoggedIn }) {
   const toSignIn = firstUser === false;
   useEffect(() => {
     if (!toSignIn) return;
-    const back = location.pathname + location.hash;
+    const back = location.pathname; // every sign-in opens on Sales
     location.replace(`/signin?next=${encodeURIComponent(back)}${idle ? '&idle=1' : ''}`);
   }, [toSignIn, idle]);
   if (firstUser === null || toSignIn) return <div className="loading">Loading…</div>;
@@ -255,20 +246,42 @@ function SignedOut({ idle, onLoggedIn }) {
     />
   );
 }
-import Dashboard from './pages/Dashboard.jsx';
-import Stock from './pages/Stock.jsx';
-import Categories from './pages/Categories.jsx';
-import Brands from './pages/Brands.jsx';
-import Installments from './pages/Installments.jsx';
-import Debts from './pages/Debts.jsx';
-import Reports from './pages/Reports.jsx';
-import Staff from './pages/Staff.jsx';
-import Activity from './pages/Activity.jsx';
-import Settings from './pages/Settings.jsx';
-import Chat from './pages/Chat.jsx';
-import WorkshopHub from './pages/WorkshopHub.jsx';
+import UnlockGate from './components/UnlockGate.jsx';
 import './workshop.css';
 import { playChime } from './sound.js';
+
+// Each page is downloaded only when it is first opened.
+const StorefrontAdmin = lazy(() => import('./pages/StorefrontAdmin.jsx'));
+const Calendar = lazy(() => import('./pages/Calendar.jsx'));
+const OnlineOrders = lazy(() => import('./pages/OnlineOrders.jsx'));
+const Deposits = lazy(() => import('./pages/Deposits.jsx'));
+const Sales = lazy(() => import('./pages/Sales.jsx'));
+const Customers = lazy(() => import('./pages/Customers.jsx'));
+const Purchases = lazy(() => import('./pages/Purchases.jsx'));
+const Expenses = lazy(() => import('./pages/Expenses.jsx'));
+const Payroll = lazy(() => import('./pages/Payroll.jsx'));
+const Warranty = lazy(() => import('./pages/Warranty.jsx'));
+const TradeIns = lazy(() => import('./pages/TradeIns.jsx'));
+const Dashboard = lazy(() => import('./pages/Dashboard.jsx'));
+const Analytics = lazy(() => import('./pages/Analytics.jsx'));
+const PersonalDashboard = lazy(() => import('./pages/PersonalDashboard.jsx'));
+const PersonalAnalytics = lazy(() => import('./pages/PersonalAnalytics.jsx'));
+const Reminders = lazy(() => import('./pages/Reminders.jsx'));
+const Stock = lazy(() => import('./pages/Stock.jsx'));
+const Categories = lazy(() => import('./pages/Categories.jsx'));
+const Brands = lazy(() => import('./pages/Brands.jsx'));
+const Installments = lazy(() => import('./pages/Installments.jsx'));
+const Debts = lazy(() => import('./pages/Debts.jsx'));
+const Reports = lazy(() => import('./pages/Reports.jsx'));
+const Staff = lazy(() => import('./pages/Staff.jsx'));
+const Activity = lazy(() => import('./pages/Activity.jsx'));
+const Settings = lazy(() => import('./pages/Settings.jsx'));
+const Chat = lazy(() => import('./pages/Chat.jsx'));
+const WorkshopHub = lazy(() => import('./pages/WorkshopHub.jsx'));
+const Proformas = lazy(() => import('./pages/Proformas.jsx'));
+const Deliveries = lazy(() =>
+  import('./pages/Proformas.jsx').then((m) => ({ default: m.Deliveries })),
+);
 
 const anyReport = (me) =>
   canView(me, 'reports') &&
@@ -283,7 +296,22 @@ const TABS = [
     label: 'Dashboard',
     icon: LayoutGrid,
     sub: 'Here is the summary of overall data',
-    allowed: () => true,
+    allowed: canSeeDashboard,
+  },
+  {
+    id: 'analytics',
+    label: 'Analytics',
+    icon: LineChart,
+    sub: 'Daily income, profit and losses, and money in and out',
+    allowed: canSeeAnalytics,
+  },
+  {
+    id: 'reminders',
+    label: 'Reminders',
+    icon: BellRing,
+    sub: 'Customers to remind about payments, and past buyers to follow up, with the message ready',
+    allowed: (me) =>
+      canView(me, 'credits') || canView(me, 'deposits') || (hasFeature(me, 'sales') && canView(me, 'sales')),
   },
   {
     id: 'chat',
@@ -461,7 +489,23 @@ const TABS = [
     id: 'calendar',
     label: 'Calendar',
     icon: CalendarDays,
-    sub: 'Your daily plan, with personal loan and credit due dates',
+    sub: 'Your plans two months at a time, with personal loan and credit due dates',
+    allowed: isAdmin,
+    ws: 'personal',
+  },
+  {
+    id: 'p-dashboard',
+    label: 'Dashboard',
+    icon: LayoutGrid,
+    sub: 'Your own money by payment method — only you can see this',
+    allowed: isAdmin,
+    ws: 'personal',
+  },
+  {
+    id: 'p-analytics',
+    label: 'Analytics',
+    icon: LineChart,
+    sub: 'Your income, spending and savings — only you can see this',
     allowed: isAdmin,
     ws: 'personal',
   },
@@ -491,6 +535,9 @@ const TABS = [
   },
 ];
 const wsOf = (t) => t?.ws || 'business';
+// The company's money, and the admin's own: these open only after the sign-in password is typed again.
+const LOCKED_TABS = ['dashboard', 'analytics', 'p-dashboard', 'p-analytics'];
+const isHome = (t) => t.id === 'dashboard' || t.id === 'p-dashboard';
 
 const initials = (name = '') =>
   name
@@ -523,7 +570,8 @@ export default function App() {
   const [tab, setTab] = useState(() => {
     if (link) return link.tab;
     const h = location.hash.slice(1);
-    return h === 'installations' ? 'workshop' : h || 'dashboard';
+    // a fresh visit opens on Sales, not the dashboard
+    return h === 'installations' ? 'workshop' : h || 'sales';
   });
   const [intent, setIntent] = useState(link);
   const [summary, setSummary] = useState(null);
@@ -532,6 +580,9 @@ export default function App() {
   const [changingPw, setChangingPw] = useState(false);
   const [editingProfile, setEditingProfile] = useState(false);
   const [sideOpen, setSideOpen] = useState(false);
+  // The page (dashboard or analytics) the password was just typed for. Every time one of them is
+  // opened (from the menu, by switching between the two, or by reloading) the password is asked again.
+  const [unlockedTab, setUnlockedTab] = useState(null);
   const toastTimer = useRef();
 
   const toast = useCallback((msg) => {
@@ -544,6 +595,8 @@ export default function App() {
     try {
       const user = await api('/me');
       setMe(user);
+      // an unlock left over from before (another tab, a reload): close it, the password is asked again
+      if (user.dashboard_unlocked) api('/auth/lock', { method: 'POST' }).catch(() => {});
       const s = await api('/settings').catch(() => ({}));
       setCurrency(s.currency || '');
       setShop(s);
@@ -605,12 +658,27 @@ export default function App() {
   }, [chatUnread]);
 
   const visibleTabs = useMemo(() => (me ? TABS.filter((t) => t.allowed(me)) : []), [me]);
-  const activeTab = visibleTabs.some((t) => t.id === tab) ? tab : 'dashboard';
+  // without access to the section asked for: Sales, else the first section (the dashboard last)
+  const activeTab = visibleTabs.some((t) => t.id === tab)
+    ? tab
+    : visibleTabs.some((t) => t.id === 'sales')
+      ? 'sales'
+      : visibleTabs.find((t) => t.id !== 'chat' && !LOCKED_TABS.includes(t.id))?.id ||
+        visibleTabs[0]?.id ||
+        'dashboard';
   const current = TABS.find((t) => t.id === activeTab);
 
   useEffect(() => {
     history.replaceState(null, '', location.pathname + '#' + activeTab);
   }, [activeTab]);
+
+  // Leaving the page that was unlocked locks it again (on the server too).
+  useEffect(() => {
+    if (unlockedTab && unlockedTab !== activeTab) {
+      setUnlockedTab(null);
+      api('/auth/lock', { method: 'POST' }).catch(() => {});
+    }
+  }, [activeTab, unlockedTab]);
 
   const go = useCallback((id, extra) => {
     setTab(id);
@@ -639,6 +707,12 @@ export default function App() {
     setMe(null);
   }
 
+  async function lockDashboard() {
+    await api('/auth/lock', { method: 'POST' }).catch(() => {});
+    setUnlockedTab(null);
+    toast(`${current.label} locked`);
+  }
+
   if (me === undefined) return <div className="loading">Loading…</div>;
   if (me === null)
     return (
@@ -646,6 +720,8 @@ export default function App() {
         idle={loggedOutIdle}
         onLoggedIn={() => {
           setLoggedOutIdle(false);
+          setTab('sales'); // every sign-in opens on Sales; the dashboard needs the password again
+          setIntent(null);
           return loadMe();
         }}
       />
@@ -657,6 +733,7 @@ export default function App() {
     loans: a.loans.length,
     credits: a.credits.length,
     orders: summary?.newOrders || 0,
+    deposits: summary?.pendingDeposits || 0, // store orders with a deposit waiting to be checked
     chat: chatUnread,
   };
   const alertTotal = counts.stock + counts.loans + counts.credits;
@@ -728,7 +805,7 @@ export default function App() {
   // Menu in A–Z order (Dashboard, the home page, stays first).
   const az = (list) =>
     [...list].sort((x, y) =>
-      x.id === 'dashboard' ? -1 : y.id === 'dashboard' ? 1 : x.label.localeCompare(y.label),
+      isHome(x) ? -1 : isHome(y) ? 1 : x.label.localeCompare(y.label),
     );
   const mainTabs = az(visibleTabs.filter((t) => !t.group && wsOf(t) === ws));
   const adminTabs = ws === 'business' ? az(visibleTabs.filter((t) => t.group === 'admin')) : [];
@@ -904,7 +981,7 @@ export default function App() {
             </div>
           </header>
 
-          <div className={`page-head${activeTab === 'dashboard' ? ' dashboard-page-head' : ''}`}>
+          <div className={`page-head${isHome(current) ? ' dashboard-page-head' : ''}`}>
             <div>
               <h1>{current.label}</h1>
               <p>{current.sub}</p>
@@ -918,6 +995,12 @@ export default function App() {
                   year: 'numeric',
                 })}
               </span>
+              {LOCKED_TABS.includes(activeTab) && unlockedTab === activeTab && (
+                <button type="button" onClick={lockDashboard} title="Lock until the password is typed again">
+                  <Lock />
+                  Lock
+                </button>
+              )}
               {quickAdd.length > 0 && (
                 <QuickAdd
                   items={quickAdd}
@@ -928,7 +1011,30 @@ export default function App() {
           </div>
 
           <div className="content">
-            {activeTab === 'dashboard' && <Dashboard />}
+            <Suspense fallback={<p className="hint page-loading">Loading…</p>}>
+            {LOCKED_TABS.includes(activeTab) && unlockedTab !== activeTab ? (
+              <UnlockGate
+                key={activeTab}
+                page={ws === 'personal' ? `Personal ${current.label.toLowerCase()}` : current.label}
+                onUnlocked={() => setUnlockedTab(activeTab)}
+                onLeave={
+                  ws === 'personal'
+                    ? () => go('calendar')
+                    : visibleTabs.some((t) => t.id === 'sales')
+                      ? () => go('sales')
+                      : null
+                }
+                leaveLabel={ws === 'personal' ? 'Go to Calendar' : 'Go to Sales'}
+              />
+            ) : (
+              <>
+                {activeTab === 'dashboard' && <Dashboard />}
+                {activeTab === 'analytics' && <Analytics />}
+                {activeTab === 'p-dashboard' && <PersonalDashboard />}
+                {activeTab === 'p-analytics' && <PersonalAnalytics />}
+              </>
+            )}
+            {activeTab === 'reminders' && <Reminders />}
             {activeTab === 'stock' && <Stock intent={pageIntent} />}
             {activeTab === 'categories' && <Categories intent={pageIntent} />}
             {activeTab === 'brands' && <Brands intent={pageIntent} />}
@@ -963,6 +1069,7 @@ export default function App() {
             {activeTab === 'settings' && <Settings />}
             {activeTab === 'chat' && <Chat onUnreadChange={setChatUnread} />}
             {activeTab === 'workshop' && <WorkshopHub intent={pageIntent} />}
+            </Suspense>
           </div>
         </div>
       </div>

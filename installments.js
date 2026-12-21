@@ -420,10 +420,10 @@ export function registerInstallmentRoutes(app, createSale) {
       if (amount > d.balance + 0.001)
         throw new Error(`Payment is more than the remaining balance (${d.balance})`);
       const method = opt(req.body.method);
-      const note = [method, opt(req.body.note)].filter(Boolean).join(' · ') || null;
+      const note = [method, opt(req.body.note)].filter(Boolean).join(' · ') || null; // shown on the contract
       db.prepare(
-        'INSERT INTO payments (debt_id, amount, paid_on, note, user_name) VALUES (?, ?, ?, ?, ?)',
-      ).run(d.id, amount, req.body.paid_on || today(), note, req.user.name);
+        "INSERT INTO payments (debt_id, amount, paid_on, note, user_name, method, created_at) VALUES (?, ?, ?, ?, ?, ?, datetime('now','localtime'))",
+      ).run(d.id, amount, req.body.paid_on || today(), note, req.user.name, method?.slice(0, 60) ?? null);
       syncInstallmentDue(d.id);
       const after = summary(getPlan(plan.id));
       logActivity(

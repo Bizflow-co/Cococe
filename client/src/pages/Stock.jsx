@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import {
   api,
+  canDelete,
   canEdit,
   canExportStock,
   canSeeCost,
@@ -22,7 +23,6 @@ import {
   useApp,
   CONDITION_LABEL,
   formatMoney,
-  canDelete,
 } from '../lib.js';
 import { Badge, Empty, FormModal, Modal } from '../components/ui.jsx';
 import { printList, esc } from '../printList.js';

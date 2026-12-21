@@ -14,6 +14,10 @@ import {
   Star,
   FileText,
   ShieldCheck,
+  MessageSquareQuote,
+  Check,
+  Trash2,
+  Reply,
 } from 'lucide-react';
 import { api, canEdit, isAdmin, useApp } from '../lib.js';
 import { Badge, Empty, FormModal, Modal } from '../components/ui.jsx';
@@ -93,6 +97,21 @@ export default function StorefrontAdmin({ intent }) {
     setBusy(null);
   }
   const [pagesOpen, setPagesOpen] = useState(false);
+  const [reviewsOpen, setReviewsOpen] = useState(false);
+  const [pendingReviews, setPendingReviews] = useState(0);
+  useEffect(() => {
+    api('/reviews?status=pending')
+      .then((r) => setPendingReviews(r.counts.pending || 0))
+      .catch(() => {});
+  }, [reviewsOpen]);
+  // drafted product descriptions waiting for review (Storefront › Descriptions to review)
+  const [drafts, setDrafts] = useState([]);
+  const [draftsOpen, setDraftsOpen] = useState(false);
+  useEffect(() => {
+    api('/store/description-drafts')
+      .then(setDrafts)
+      .catch(() => {});
+  }, []);
 
   const openEdit = (item) =>
     setModal({
@@ -299,6 +318,27 @@ export default function StorefrontAdmin({ intent }) {
         </div>
       )}
 
+      {edit && drafts.length > 0 && (
+        <div className="card push-bar">
+          <span className="ico tone-ok">
+            <FileText />
+          </span>
+          <div className="grow">
+            <b>{drafts.length} product descriptions ready to review</b>
+            <small>
+              Written from each product's own details, to help customers and Google. Nothing shows
+              on the store until you approve it.
+            </small>
+          </div>
+          <div className="push-actions">
+            <button className="primary" onClick={() => setDraftsOpen(true)}>
+              <FileText />
+              Review descriptions
+            </button>
+          </div>
+        </div>
+      )}
+
       <div className="toolbar">
         <div className="search-inline">
           <Search />
@@ -324,6 +364,11 @@ export default function StorefrontAdmin({ intent }) {
         <button onClick={() => setPagesOpen(true)}>
           <FileText />
           Store pages
+        </button>
+        <button onClick={() => setReviewsOpen(true)}>
+          <MessageSquareQuote />
+          Reviews
+          {pendingReviews > 0 && <span className="count-pill">{pendingReviews} new</span>}
         </button>
         {canEdit(me, 'stock') && (
           <button className="primary" onClick={openAdd}>
@@ -426,6 +471,17 @@ export default function StorefrontAdmin({ intent }) {
       </p>
       {modal && <FormModal {...modal} onClose={() => setModal(null)} />}
       {pagesOpen && <StorePages edit={edit} onClose={() => setPagesOpen(false)} />}
+      {reviewsOpen && <ReviewsManager edit={edit} onClose={() => setReviewsOpen(false)} />}
+      {draftsOpen && (
+        <DescriptionDrafts
+          drafts={drafts}
+          setDrafts={setDrafts}
+          onClose={() => {
+            setDraftsOpen(false);
+            load();
+          }}
+        />
+      )}
     </section>
   );
 }
@@ -441,6 +497,239 @@ const PAGE_TABS = [
 ];
 
 /** The text of the store's information pages (links in the store footer). */
+/**
+ * Review drafted product descriptions: edit any text, then approve (it goes on the store) or skip.
+ * "Check" notes point at things to fix in the product itself (typos, duplicates, odd prices).
+ */
+function DescriptionDrafts({ drafts, setDrafts, onClose }) {
+  const { money, toast } = useApp();
+  const [text, setText] = useState(() => Object.fromEntries(drafts.map((d) => [d.id, d.draft])));
+  const [busy, setBusy] = useState(false);
+  const [onlyChecks, setOnlyChecks] = useState(false);
+  const shown = drafts.filter((d) => !onlyChecks || d.check);
+
+  async function send(body, msg) {
+    setBusy(true);
+    try {
+      setDrafts(await api('/store/description-drafts', { method: 'POST', body }));
+      toast(msg);
+    } catch (e) {
+      toast(e.message);
+    }
+    setBusy(false);
+  }
+  const approve = (list) =>
+    send(
+      { approve: list.map((d) => ({ id: d.id, description: text[d.id] })) },
+      list.length === 1 ? 'Description is on the store' : `${list.length} descriptions are on the store`,
+    );
+  async function approveAll() {
+    if (
+      !(await askConfirm(
+        `Put all ${shown.length} descriptions shown on the store?\n\nRead them first: each one is written only from what the product record says, and some products have notes about things to fix.`,
+      ))
+    )
+      return;
+    approve(shown);
+  }
+
+  return (
+    <Modal wide title={`Descriptions to review (${drafts.length})`} onClose={onClose}>
+      <p className="hint" style={{ marginTop: 0 }}>
+        Each description uses only the details already in the product (name, brand, processor, RAM,
+        storage, screen, condition). Edit any text before approving. Notes marked ⚠ are things to
+        fix in the product itself on the Stock page.
+      </p>
+      <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
+        <label className="check" style={{ margin: 0 }}>
+          <input type="checkbox" checked={onlyChecks} onChange={(e) => setOnlyChecks(e.target.checked)} />
+          <span>Only products with a note ({drafts.filter((d) => d.check).length})</span>
+        </label>
+        <span className="grow" />
+        {shown.length > 0 && (
+          <button className="primary" disabled={busy} onClick={approveAll}>
+            Approve all {shown.length} shown
+          </button>
+        )}
+      </div>
+      {drafts.length === 0 && <p className="hint">All done. Every description has been reviewed.</p>}
+      <div className="desc-drafts">
+        {shown.map((d) => (
+          <article key={d.id} className="desc-draft">
+            <div className="desc-draft-head">
+              {d.image ? <img src={d.image} alt="" /> : <span className="desc-draft-noimg">No photo</span>}
+              <div className="grow">
+                <b>{d.name}</b>
+                <small>
+                  {[d.category, money(d.price), !d.on_store && 'not on the store'].filter(Boolean).join(' · ')}
+                </small>
+              </div>
+            </div>
+            {d.check && <p className="desc-draft-check">⚠ {d.check}</p>}
+            {d.renamed && (
+              <p className="desc-draft-check">⚠ This product was renamed after the draft was written: read it carefully.</p>
+            )}
+            {d.current && (
+              <p className="hint" style={{ margin: '0 0 6px' }}>
+                <b>Current description:</b> {d.current}
+              </p>
+            )}
+            <textarea
+              rows={3}
+              value={text[d.id] ?? ''}
+              onChange={(e) => setText((t) => ({ ...t, [d.id]: e.target.value }))}
+            />
+            <div className="row end" style={{ gap: 8 }}>
+              <button
+                className="small"
+                disabled={busy}
+                onClick={() => send({ skip: [d.id] }, 'Skipped')}
+              >
+                Skip
+              </button>
+              <button
+                className="small primary"
+                disabled={busy || !String(text[d.id] || '').trim()}
+                onClick={() => approve([d])}
+              >
+                Approve
+              </button>
+            </div>
+          </article>
+        ))}
+      </div>
+    </Modal>
+  );
+}
+
+/** Storefront › Reviews: approve customer reviews before they show on the store, reply, hide or delete. */
+function ReviewsManager({ edit, onClose }) {
+  const { toast } = useApp();
+  const [status, setStatus] = useState('pending');
+  const [d, setD] = useState(null);
+  const [replying, setReplying] = useState(null);
+
+  const load = useCallback(
+    () =>
+      api('/reviews?status=' + status)
+        .then(setD)
+        .catch((e) => toast(e.message)),
+    [status, toast],
+  );
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  async function update(r, body, msg) {
+    try {
+      await api('/reviews/' + r.id, { method: 'PUT', body });
+      toast(msg);
+      load();
+    } catch (e) {
+      toast(e.message);
+    }
+  }
+  async function remove(r) {
+    if (!(await askConfirm(`Delete the review by ${r.name}?`))) return;
+    try {
+      await api('/reviews/' + r.id, { method: 'DELETE' });
+      load();
+    } catch (e) {
+      toast(e.message);
+    }
+  }
+
+  const c = d?.counts || {};
+  return (
+    <Modal title="Customer reviews" wide onClose={onClose}>
+      <p className="hint">
+        Reviews show on the store only after you approve them. Good reviews build trust with
+        customers who have never visited the shop; a polite reply to a bad one does too.
+      </p>
+      <div className="segmented" style={{ margin: '10px 0 14px' }}>
+        {[
+          ['pending', 'Waiting'],
+          ['approved', 'Approved'],
+          ['hidden', 'Hidden'],
+        ].map(([id, label]) => (
+          <button key={id} className={status === id ? 'on' : ''} onClick={() => setStatus(id)}>
+            {label} ({c[id] || 0})
+          </button>
+        ))}
+      </div>
+      {!d ? (
+        <p className="hint">Loading…</p>
+      ) : d.reviews.length === 0 ? (
+        <p className="hint">No reviews here.</p>
+      ) : (
+        <ul className="review-admin">
+          {d.reviews.map((r) => (
+            <li key={r.id} className="card">
+              <div className="review-admin-head">
+                <span className="review-stars" aria-label={`${r.rating} out of 5 stars`}>
+                  {'★'.repeat(r.rating)}
+                  <span>{'★'.repeat(5 - r.rating)}</span>
+                </span>
+                <b>{r.name}</b>
+                <small>
+                  on {r.product || 'a removed product'} · {r.created_at.slice(0, 16)}
+                </small>
+              </div>
+              {r.comment ? <p>{r.comment}</p> : <p className="hint">(stars only, no comment)</p>}
+              {r.reply && (
+                <p className="review-reply">
+                  <b>Your reply:</b> {r.reply}
+                </p>
+              )}
+              {edit && (
+                <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+                  {r.status !== 'approved' && (
+                    <button className="primary small" onClick={() => update(r, { status: 'approved' }, 'Review approved: it shows on the store')}>
+                      <Check />
+                      Approve
+                    </button>
+                  )}
+                  {r.status !== 'hidden' && (
+                    <button className="small" onClick={() => update(r, { status: 'hidden' }, 'Review hidden')}>
+                      <EyeOff />
+                      Hide
+                    </button>
+                  )}
+                  <button className="small" onClick={() => setReplying(r)}>
+                    <Reply />
+                    {r.reply ? 'Edit reply' : 'Reply'}
+                  </button>
+                  <button className="small ghost" onClick={() => remove(r)} aria-label="Delete review">
+                    <Trash2 />
+                  </button>
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {replying && (
+        <FormModal
+          title={`Reply to ${replying.name}`}
+          intro="Your reply shows under the review on the store. Empty = no reply."
+          fields={[{ name: 'reply', label: 'Reply', type: 'textarea', full: true }]}
+          initial={{ reply: replying.reply || '' }}
+          submitLabel="Save reply"
+          onClose={() => setReplying(null)}
+          onSave={async (v) => {
+            await api('/reviews/' + replying.id, { method: 'PUT', body: { reply: v.reply } });
+            toast('Reply saved');
+            load();
+          }}
+        />
+      )}
+      <div className="row" style={{ justifyContent: 'flex-end', marginTop: 12 }}>
+        <button onClick={onClose}>Close</button>
+      </div>
+    </Modal>
+  );
+}
+
 function StorePages({ edit, onClose }) {
   const { toast } = useApp();
   const [tab, setTab] = useState('faq');

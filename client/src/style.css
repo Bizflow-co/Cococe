@@ -1692,7 +1692,9 @@ body.print-frame .invoice {
   min-width: 0;
   min-height: 0;
   margin: 0;
-  padding: 0;
+  padding: 12mm 14mm;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
   box-shadow: none;
 }
 
@@ -1991,9 +1993,11 @@ body.print-frame .invoice {
     background: #fff;
   }
   /* A4 invoice, printed from its own frame (see printReceipt) */
+  /* No page margins: browsers print their own date, link and page number there. The white space is
+     padding on the document instead, repeated on every page. */
   @page invoice {
     size: A4;
-    margin: 12mm 14mm;
+    margin: 0;
   }
   body.print-frame {
     margin: 0;

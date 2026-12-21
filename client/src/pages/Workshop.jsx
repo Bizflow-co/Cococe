@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Wrench,
   CalendarClock,
@@ -18,10 +19,14 @@ import {
   Cpu,
   Sparkles,
   MessageCircle,
+  Printer,
 } from 'lucide-react';
-import { api, canEdit, canView, isAdmin, useApp, canDelete } from '../lib.js';
+import { api, canDelete, canEdit, canView, isAdmin, useApp } from '../lib.js';
 import { WarrantyBar, QcChecklist, SignOff, PhotoSlots } from '../components/workshopKit.jsx';
 import { askConfirm } from '../dialog.jsx';
+import { Modal } from '../components/ui.jsx';
+import JobCard from '../components/JobCard.jsx';
+import { printInvoice } from '../components/InvoiceSheet.jsx';
 
 export const STATUS = {
   pending_diagnostic: 'Pending diagnostic',
@@ -101,7 +106,7 @@ export default function Workshop({ intent, onSub }) {
   const count = (s) => rows.filter((t) => t.status === s).length;
 
   async function demo(add) {
-    if (!add && !await askConfirm('Remove all sample jobs and installations?')) return;
+    if (!add && !(await askConfirm('Remove all sample jobs and installations?'))) return;
     try {
       await api('/workshop/demo', { method: add ? 'POST' : 'DELETE' });
       toast(add ? 'Sample jobs added' : 'Sample jobs removed');
@@ -388,6 +393,7 @@ function TicketDrawer({ id, meta, edit, onClose, onChanged, onCreated }) {
   const [dirty, setDirty] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [jobCard, setJobCard] = useState(false);
 
   const reload = useCallback(
     () =>
@@ -404,10 +410,10 @@ function TicketDrawer({ id, meta, edit, onClose, onChanged, onCreated }) {
     reload();
   }, [reload]);
   useEffect(() => {
-    const k = (e) => e.key === 'Escape' && onClose();
+    const k = (e) => e.key === 'Escape' && !jobCard && onClose(); // Escape closes the job card first
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
-  }, [onClose]);
+  }, [onClose, jobCard]);
 
   if (!t)
     return (
@@ -484,10 +490,34 @@ function TicketDrawer({ id, meta, edit, onClose, onChanged, onCreated }) {
               </span>
             )}
           </div>
-          <button className="icon-btn" onClick={onClose} aria-label="Close">
-            <X />
-          </button>
+          <div className="row" style={{ gap: 8, alignItems: 'center' }}>
+            {id && (
+              <button className="primary small" onClick={() => setJobCard(true)}>
+                <Printer size={15} /> Print job card
+              </button>
+            )}
+            <button className="icon-btn" onClick={onClose} aria-label="Close">
+              <X />
+            </button>
+          </div>
         </header>
+        {jobCard &&
+          createPortal(
+            <Modal wide front
+              title={`Job card ${t.number}`} onClose={() => setJobCard(false)}>
+              <JobCard t={t} />
+              <div className="row end">
+                <button onClick={() => setJobCard(false)}>Close</button>
+                <button
+                  className="primary"
+                  onClick={() => printInvoice(`Job card ${t.number} ${t.customer_name}`)}
+                >
+                  <Printer size={15} /> Print
+                </button>
+              </div>
+            </Modal>,
+            document.body,
+          )}
 
         {id && (
           <div className="ws-status-bar">
@@ -698,7 +728,11 @@ function TicketDrawer({ id, meta, edit, onClose, onChanged, onCreated }) {
             <button
               className="danger ghost"
               onClick={async () => {
-                if (!await askConfirm(`Delete ticket ${t.number}? Parts assigned to it go back to stock.`))
+                if (
+                  !(await askConfirm(
+                    `Delete ticket ${t.number}? Parts assigned to it go back to stock.`,
+                  ))
+                )
                   return;
                 await act(() => api('/repairs/' + id, { method: 'DELETE' }));
                 onClose();
@@ -744,7 +778,9 @@ function PartsQuote({ t, edit, money, me, set, act, dirty, save }) {
       }),
     ).then(() => api('/workshop/parts?q=' + encodeURIComponent(q)).then(setParts));
   const remove = async (p) => {
-    if (!(await askConfirm(`Remove ${p.name || 'this part'} from the ticket? It goes back to stock.`)))
+    if (
+      !(await askConfirm(`Remove ${p.name || 'this part'} from the ticket? It goes back to stock.`))
+    )
       return;
     return act(() => api(`/repairs/${t.id}/parts/${p.id}`, { method: 'DELETE' }));
   };

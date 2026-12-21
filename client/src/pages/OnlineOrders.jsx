@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   Search,
+  Package,
   Eye,
   Phone,
   MessageCircle,
@@ -15,7 +16,7 @@ import {
   RotateCcw,
   UserRound,
 } from 'lucide-react';
-import { api, canEdit, isAdmin, useApp, canDelete } from '../lib.js';
+import { api, canDelete, canEdit, isAdmin, useApp } from '../lib.js';
 import { Badge, Empty, FormModal, Modal } from '../components/ui.jsx';
 import { askConfirm } from '../dialog.jsx';
 
@@ -69,6 +70,7 @@ function OrdersList({ initialQuery, onRequests }) {
   const edit = canEdit(me, 'orders');
   const [rows, setRows] = useState([]);
   const [q, setQ] = useState(initialQuery || '');
+  const [product, setProduct] = useState('');
   const [filter, setFilter] = useState('');
   const [openId, setOpenId] = useState(null);
   const [payOpen, setPayOpen] = useState(false);
@@ -89,13 +91,22 @@ function OrdersList({ initialQuery, onRequests }) {
     return () => clearInterval(t);
   }, [load]);
 
-  const shown = rows.filter(
-    (o) =>
-      (!filter || o.status === filter) &&
-      (!q ||
-        [o.order_no, o.customer_name, o.phone, o.payment_ref].some((x) =>
-          (x || '').toLowerCase().includes(q.toLowerCase()),
-        )),
+  // Every typed word must match: the main box looks at the order and its products, the Product box
+  // only at the products ordered.
+  const wordsOf = (t) => t.toLowerCase().split(/\s+/).filter(Boolean);
+  const qWords = wordsOf(q);
+  const pWords = wordsOf(product);
+  const shown = rows.filter((o) => {
+    if (filter && o.status !== filter) return false;
+    const names = o.items.map((i) => i.name).join(' ').toLowerCase();
+    if (pWords.length && !o.items.some((i) => pWords.every((w) => i.name.toLowerCase().includes(w))))
+      return false;
+    const text = [o.order_no, o.customer_name, o.phone, o.payment_ref].join(' ').toLowerCase() + ' ' + names;
+    return qWords.every((w) => text.includes(w));
+  });
+  // product names that appear in orders, for the Product box's suggestions
+  const productNames = [...new Set(rows.flatMap((o) => o.items.map((i) => i.name)))].sort((a, b) =>
+    a.localeCompare(b),
   );
   const count = (s) => rows.filter((o) => o.status === s).length;
   const open = rows.find((o) => o.id === openId);
@@ -181,10 +192,27 @@ function OrdersList({ initialQuery, onRequests }) {
           <Search />
           <input
             type="search"
-            placeholder="Search order no, customer, phone, transaction ID…"
+            placeholder="Search order, customer, phone, product…"
+            title="Order no, customer, phone, transaction ID or product"
             value={q}
             onChange={(e) => setQ(e.target.value)}
           />
+        </div>
+        <div className="search-inline oo-product">
+          <Package />
+          <input
+            type="search"
+            list="oo-products"
+            placeholder="Product…"
+            aria-label="Show orders with this product"
+            value={product}
+            onChange={(e) => setProduct(e.target.value)}
+          />
+          <datalist id="oo-products">
+            {productNames.map((n) => (
+              <option key={n} value={n} />
+            ))}
+          </datalist>
         </div>
         <select value={filter} onChange={(e) => setFilter(e.target.value)}>
           {FILTERS.map(([v, l]) => (

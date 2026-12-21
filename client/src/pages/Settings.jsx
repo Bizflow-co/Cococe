@@ -4,6 +4,7 @@ import {
   Receipt,
   Users,
   Repeat,
+  ShieldCheck,
 } from 'lucide-react';
 import { api, todayStr, useApp } from '../lib.js';
 import { ImageField } from '../components/ui.jsx';
@@ -88,13 +89,13 @@ function RestoreBackup() {
     <div style={{ marginTop: 18 }}>
       <h3 style={{ margin: '0 0 4px' }}>Restore backup</h3>
       <p className="hint" style={{ marginTop: 0 }}>
-        Replaces <b>all</b> data with a backup file (.db) from “Download backup”. Use it when moving
+        Replaces <b>all</b> data with a backup file: a .db from “Download backup” or the .db.gz from a backup email. Use it after losing data or when moving
         the shop to a new server. The current data is kept on the server as a copy.
       </p>
       <input
         ref={fileRef}
         type="file"
-        accept=".db,application/octet-stream"
+        accept=".db,.gz,application/octet-stream,application/gzip"
         hidden
         onChange={(e) => {
           pick(e.target.files[0]);
@@ -105,6 +106,21 @@ function RestoreBackup() {
         {busy ? 'Restoring… the app will reload' : 'Choose backup file…'}
       </button>
     </div>
+  );
+}
+
+/** The last automatic / manual backup: when, how big, and whether the email went out. */
+function BackupState({ b }) {
+  const last = b?.last;
+  if (!last) return <p className="hint">⚠️ No backup made yet. The first one runs shortly.</p>;
+  const when = new Date(last.at).toLocaleString('en-GB');
+  if (last.error) return <p className="hint">❌ Last backup failed ({when}): {last.error}</p>;
+  return (
+    <p className="hint">
+      {last.emailed ? '✅' : '⚠️'} Last backup: <b>{when}</b>, {last.size_text}
+      {last.emailed ? <> · emailed to <b>{last.emailed}</b></> : last.email_error ? <> · {last.email_error}</> : null}
+      {b.kept_on_server ? <> · {b.kept_on_server} kept on the server</> : null}
+    </p>
   );
 }
 
@@ -121,8 +137,10 @@ export default function Settings() {
         setFeatures(r.features || {});
         setForm({
           notify_email: r.notify_email,
+          backup_email: r.backup?.backup_email || '',
           reminder_days: r.reminder_days,
           notify_hour: r.notify_hour,
+          auto_reminders: Boolean(r.auto_reminders),
           currency: r.currency,
           shop_name: r.shop_name,
           shop_phone: r.shop_phone,
@@ -148,6 +166,9 @@ export default function Settings() {
           deposit_terms: r.deposit_terms,
           starting_cash_date: r.starting_cash_date,
           starting_cash_cash: r.starting_cash_cash,
+          starting_cash_momo: r.starting_cash_momo,
+          starting_cash_bk_transfer: r.starting_cash_bk_transfer,
+          starting_cash_bpr_transfer: r.starting_cash_bpr_transfer,
         });
       })
       .catch((e) => toast(e.message));
@@ -186,6 +207,39 @@ export default function Settings() {
     } catch (err) {
       showAlert(err.message);
     }
+  }
+
+  /** Staff / admin sign-in codes: saved straight away (the server first checks email works). */
+  async function setStaffCodes(on) {
+    if (
+      on &&
+      !(await askConfirm(
+        'Turn on sign-in codes for staff and admins?\n\n' +
+          'After the password, everyone gets a 6-digit code by email and must type it in. ' +
+          'Make sure every staff member can open the email of their account first.',
+      ))
+    )
+      return;
+    try {
+      await api('/settings', { method: 'PUT', body: { staff_codes: on } });
+      toast(on ? 'Sign-in codes are on' : 'Sign-in codes are off');
+      load();
+    } catch (err) {
+      showAlert(err.message);
+    }
+  }
+
+  const [backingUp, setBackingUp] = useState(false);
+  async function backupNow() {
+    setBackingUp(true);
+    try {
+      const b = await api('/backup/run', { method: 'POST' });
+      setS((x) => ({ ...x, backup: b }));
+      toast(b.last?.emailed ? `Backup emailed to ${b.last.emailed}` : b.last?.email_error || 'Backup made');
+    } catch (err) {
+      showAlert(err.message);
+    }
+    setBackingUp(false);
   }
 
   async function sendNow() {
@@ -243,6 +297,37 @@ export default function Settings() {
             );
           })}
         </div>
+      </div>
+
+      <div className="card" style={{ marginBottom: 16 }}>
+        <div className="card-title">
+          <div>
+            <h3>Sign-in security</h3>
+            <p className="hint" style={{ margin: 0 }}>
+              With sign-in codes on, staff and admins type a 6-digit code from their email after
+              the password. Someone who learns a password still can't get in. A browser can be
+              remembered for 30 days so the code isn't asked every time.
+            </p>
+          </div>
+        </div>
+        <p className="hint">
+          {s.staff_codes ? (
+            <>✅ <b>On.</b> Everyone signs in with password + emailed code.</>
+          ) : !s.smtp_ready ? (
+            <>⚠️ Email isn't set up on the server, so codes can't be sent.</>
+          ) : (
+            <>⚠️ <b>Off.</b> A password alone opens the dashboard.</>
+          )}
+        </p>
+        <button
+          type="button"
+          className={s.staff_codes ? '' : 'primary'}
+          disabled={!s.staff_codes && !s.smtp_ready}
+          onClick={() => setStaffCodes(!s.staff_codes)}
+        >
+          <ShieldCheck />
+          {s.staff_codes ? 'Turn sign-in codes off' : 'Turn sign-in codes on'}
+        </button>
       </div>
 
       <form onSubmit={save} className="grid row-3">
@@ -414,19 +499,26 @@ export default function Settings() {
         <div className="panel" style={{ maxWidth: 'none' }}>
           <h2>Starting cash (cash book)</h2>
           <p className="hint">
-            The cash the business had on the start date. The cash book starts from it: opening =
+            The money the business had on the start date, in each account. The cash book starts from it: opening =
             the day before's closing, closing = opening + money in − money out.
           </p>
-          <label>
-            Starting cash
-            <input
-              type="number"
-              step="any"
-              value={form.starting_cash_cash ?? ''}
-              onChange={set('starting_cash_cash')}
-              placeholder="0"
-            />
-          </label>
+          {[
+            ['cash', 'Cash'],
+            ['momo', 'MOMO CODE'],
+            ['bk_transfer', 'BK Transfer'],
+            ['bpr_transfer', 'BPR Transfer'],
+          ].map(([id, label]) => (
+            <label key={id}>
+              {label}
+              <input
+                type="number"
+                step="any"
+                value={form['starting_cash_' + id] ?? ''}
+                onChange={set('starting_cash_' + id)}
+                placeholder="0"
+              />
+            </label>
+          ))}
           <label>
             Counting from (date)
             <small className="help">
@@ -500,20 +592,56 @@ export default function Settings() {
               onChange={set('notify_hour')}
             />
           </label>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={Boolean(form.auto_reminders)}
+              onChange={(e) => setVal('auto_reminders')(e.target.checked)}
+            />
+            <span>
+              Email reminders to customers automatically
+              <small className="help">
+                Each morning, customers with an email whose credit or order balance is due get a
+                polite reminder (at most once every 3 days). WhatsApp reminders are on the
+                Reminders page.
+              </small>
+            </span>
+          </label>
+          <p className="hint">
+            The daily email also has yesterday's income, profit or loss, the cash count, progress
+            towards the monthly targets, and what to restock.
+          </p>
           <button type="button" onClick={sendNow}>
-            Send alert email now
+            Send the daily email now
           </button>
         </div>
 
         <div className="panel" style={{ maxWidth: 'none' }}>
           <h2>Backup</h2>
           <p className="hint">
-            Download a full copy of your data (stock, sales, money, staff). Keep it somewhere safe,
-            such as Google Drive or a USB stick. The server also keeps a daily backup automatically.
+            Every day the app makes a full copy of your data (stock, sales, money, customers,
+            staff), keeps it on the server for {s.backup?.keep_days || 14} days and emails it, so a
+            copy is also kept off the server. Keep those emails.
           </p>
-          <a href="/api/backup" download>
-            <button type="button">Download backup</button>
-          </a>
+          <BackupState b={s.backup} />
+          <label>
+            Email the daily backup to
+            <input
+              type="email"
+              value={form.backup_email || ''}
+              onChange={set('backup_email')}
+              placeholder={s.notify_email || 'owner@example.com'}
+            />
+            <small className="help">Empty: the alerts address above. Save settings after changing it.</small>
+          </label>
+          <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
+            <button type="button" onClick={backupNow} disabled={backingUp}>
+              {backingUp ? 'Backing up…' : 'Back up & email now'}
+            </button>
+            <a href="/api/backup" download>
+              <button type="button">Download backup</button>
+            </a>
+          </div>
           <RestoreBackup />
         </div>
 
@@ -521,6 +649,55 @@ export default function Settings() {
           <button className="primary">Save settings</button>
         </div>
       </form>
+      <DepositTerms />
     </>
+  );
+}
+
+/** Settings → Deposit slip terms: one per line, "Label: details"; {balance} and {due} are filled in. */
+function DepositTerms() {
+  const { toast } = useApp();
+  const [t, setT] = useState(null);
+  const [def, setDef] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    api('/deposits/terms')
+      .then((r) => {
+        setT(r.terms);
+        setDef(r.default);
+      })
+      .catch(() => setT(false));
+  }, []);
+  if (t === false || t === null) return null;
+  async function save(e) {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      const r = await api('/deposits/terms', { method: 'PUT', body: { terms: t } });
+      setT(r.terms);
+      toast('Deposit slip terms saved');
+    } catch (err) {
+      showAlert(err.message);
+    }
+    setBusy(false);
+  }
+  return (
+    <form className="panel" style={{ maxWidth: 'none', marginTop: 16 }} onSubmit={save}>
+      <h2 id="deposit-terms">Deposit slip terms</h2>
+      <p className="hint">
+        Printed on every deposit slip (Orders). One term per line, written as
+        "Label: details". <code>{'{balance}'}</code> and <code>{'{due}'}</code> are replaced with the
+        order's balance and due date.
+      </p>
+      <textarea rows={8} value={t} onChange={(e) => setT(e.target.value)} style={{ width: '100%' }} />
+      <div className="row" style={{ marginTop: 8 }}>
+        <button className="primary" disabled={busy}>
+          {busy ? 'Saving…' : 'Save terms'}
+        </button>
+        <button type="button" onClick={() => setT(def)}>
+          Back to the default terms
+        </button>
+      </div>
+    </form>
   );
 }

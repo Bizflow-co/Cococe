@@ -321,6 +321,7 @@ export function InstallmentReceipt({ p }) {
     ],
     qty: i.qty,
     unit_price: i.unit_price,
+    free: i.unit_price === 0, // included in the package
   }));
   const totals = [
     p.sale?.discount > 0 && { label: 'DISCOUNT', value: -p.sale.discount },

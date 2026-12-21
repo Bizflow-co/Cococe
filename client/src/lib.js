@@ -43,11 +43,29 @@ export const canSeePrice = (me) => isAdmin(me) || me?.see_price !== false;
 export const canView = (me, m) => isAdmin(me) || ['view', 'edit'].includes(me?.permissions?.[m]);
 export const canEdit = (me, m) => isAdmin(me) || me?.permissions?.[m] === 'edit';
 /** Deleting and voiding is for the admin and accountants (deleting a sale is admin-only). */
-export const canDelete = (me) => isAdmin(me) || me?.staff_type === 'accountant';
 /** Printing and exporting the stock list: admins and accountants only. */
 export const canExportStock = (me) => isAdmin(me) || me?.staff_type === 'accountant';
 /** Is an optional shop feature switched on by the admin? */
 export const hasFeature = (me, f) => Boolean(me?.features?.[f]);
+
+/** The shop's payment methods, as listed in Settings. */
+export const paymentMethods = (shop) =>
+  (shop?.payment_methods || 'Cash')
+    .split(',')
+    .map((m) => m.trim())
+    .filter(Boolean);
+
+/** Payment methods of the admin's personal workspace (keep in step with PERSONAL_ACCOUNTS in personal.js). */
+export const PERSONAL_METHODS = [
+  'Bank of Kigali',
+  'Equity Bank',
+  'I&M Bank',
+  'Mobile Money',
+  'Airtel Money',
+  'Tunsi',
+  'Trust Capital',
+  'Cash',
+];
 
 export const CONDITION_LABEL = { new: 'New', refurbished: 'Refurbished', used: 'Used' };
 
@@ -125,3 +143,10 @@ export const STATUS_LABEL = {
   o_completed: 'Completed',
   o_cancelled: 'Cancelled',
 };
+
+/** Deleting and voiding (anything) is for the admin and accountants only. */
+export const canDelete = (me) => isAdmin(me) || me?.staff_type === 'accountant';
+/** Analytics (profit and loss) and counting the cash: admin and accountants only. */
+export const canSeeAnalytics = (me) => isAdmin(me) || me?.staff_type === 'accountant';
+/** The dashboard: admin, accountants and technicians (technicians only look). */
+export const canSeeDashboard = (me) => canSeeAnalytics(me) || me?.staff_type === 'technician';

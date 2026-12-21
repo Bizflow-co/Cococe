@@ -7,6 +7,16 @@ const HEADER_ALIASES = {
   period: ['pay period', 'period', 'month', 'reporting period'],
   payment_timing: ['payment date timing', 'payment timing', 'payment date', 'timing'],
   amount: ['salary', 'salary amount', 'amount', 'gross salary'],
+  payment_method: [
+    'payment method',
+    'pay method',
+    'paid with',
+    'paid via',
+    'paid through',
+    'payment mode',
+    'mode of payment',
+    'method',
+  ],
 };
 
 const normalizeHeader = (value) => String(value || '').toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -141,6 +151,7 @@ export function payrollRowsFromGrid(grid) {
       period,
       payment_timing: String(values.payment_timing || '').trim(),
       amount,
+      payment_method: String(values.payment_method || '').trim(),
     });
   }
   if (!imported.length) throw new Error('The file has payroll headers but no employee rows.');

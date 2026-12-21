@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Plus, X } from 'lucide-react';
 import { api, todayStr, useApp } from '../lib.js';
 import { Modal } from './ui.jsx';
+import ProductSearch from './ProductSearch.jsx';
 
 const newLine = () => ({
   key: Math.random().toString(36).slice(2),
@@ -177,18 +178,11 @@ export default function GiveCredit({ onClose, onSaved }) {
             const ser = tracks(item);
             return (
               <div key={l.key} className="credit-line">
-                <select
+                <ProductSearch
+                  catalog={catalog}
                   value={l.item_id}
-                  onChange={(e) => setLine(l.key, { item_id: e.target.value })}
-                  aria-label="Product"
-                >
-                  <option value="">Choose a product…</option>
-                  {catalog.map((i) => (
-                    <option key={i.id} value={i.id}>
-                      {i.name} · {i.quantity} {i.unit} left
-                    </option>
-                  ))}
-                </select>
+                  onPick={(id) => setLine(l.key, { item_id: id })}
+                />
                 {ser ? (
                   <span className="sub">{l.serial_ids.length} selected</span>
                 ) : (
@@ -243,6 +237,9 @@ export default function GiveCredit({ onClose, onSaved }) {
             );
           })}
         </div>
+        <p className="hint" style={{ margin: '6px 0 0' }}>
+          Including something in the package, like a mouse or a cable? Add it and set its price to 0.
+        </p>
         <div className="row" style={{ justifyContent: 'space-between', marginTop: 8 }}>
           <button
             type="button"

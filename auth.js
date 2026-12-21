@@ -24,7 +24,6 @@ export const MODULES = [
   'installations', // workshop
 ];
 /** Deleting and voiding (anything) is for the admin and accountants only. */
-export const canDelete = (u) => u?.role === 'admin' || u?.staff_type === 'accountant';
 export const LEVELS = ['none', 'view', 'edit'];
 export const STAFF_TYPES = ['accountant', 'seller', 'technician'];
 export const staffTypeOf = (v) => (STAFF_TYPES.includes(v) ? v : null);
@@ -102,6 +101,9 @@ export function can(user, module, level = 'view') {
   return level === 'view' ? p === 'view' || p === 'edit' : p === 'edit';
 }
 
+/** Deleting and voiding (anything) is for the admin and accountants only. */
+export const canDelete = (u) => u?.role === 'admin' || u?.staff_type === 'accountant';
+
 /** May this user see stock purchase (buying) prices? */
 export const canSeeCost = (u) => u?.role === 'admin' || Boolean(u?.see_cost);
 /** May this user see stock selling prices? */
@@ -143,7 +145,8 @@ export function createSession(res, req, userId) {
     Date.now() + IDLE_MS,
   );
   db.prepare('DELETE FROM sessions WHERE expires_at < ?').run(Date.now()); // housekeeping
-  res.setHeader('Set-Cookie', cookie('sid', token, maxAge, req));
+  // append, not set: a "remember this browser" cookie may be going out with it (staff-codes.js)
+  res.append('Set-Cookie', cookie('sid', token, maxAge, req));
 }
 
 export function destroySession(req, res) {
@@ -152,16 +155,18 @@ export function destroySession(req, res) {
   res.setHeader('Set-Cookie', cookie('sid', '', 0, req));
 }
 
+/** Signs the person out everywhere; trusted browsers must enter a sign-in code again too. */
 export function destroyUserSessions(userId) {
   db.prepare('DELETE FROM sessions WHERE user_id = ?').run(userId);
+  db.prepare('DELETE FROM staff_devices WHERE user_id = ?').run(userId);
 }
 
-function cookie(name, value, maxAge, req) {
+export function cookie(name, value, maxAge, req) {
   const secure = req.secure || req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : '';
   return `${name}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure}`;
 }
 
-function readCookie(req, name) {
+export function readCookie(req, name) {
   const header = req.headers.cookie || '';
   for (const part of header.split(';')) {
     const [k, ...v] = part.trim().split('=');
@@ -180,13 +185,16 @@ export function loadUser(req, res, next) {
     const u = db
       .prepare(
         `
-      SELECT u.*, s.expires_at AS session_end FROM sessions s JOIN users u ON u.id = s.user_id
+      SELECT u.*, s.expires_at AS session_end, s.unlocked AS session_unlocked FROM sessions s JOIN users u ON u.id = s.user_id
       WHERE s.token_hash = ? AND s.expires_at > ? AND u.status = 'active'
     `,
       )
       .get(hash, Date.now());
     if (u) {
       req.user = publicUser(u);
+      req.sessionHash = hash;
+      // the dashboard / analytics password check was passed in this session
+      req.dashUnlocked = Boolean(u.session_unlocked);
       // Using the app moves the auto logout forward (at most one write a minute).
       const end = Date.now() + IDLE_MS;
       if (Math.abs(end - u.session_end) > 60000)

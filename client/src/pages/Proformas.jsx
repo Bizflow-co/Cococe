@@ -12,7 +12,7 @@ import {
   PackageCheck,
   Building2,
 } from 'lucide-react';
-import { api, canEdit, hasFeature, isAdmin, todayStr, useApp, canDelete } from '../lib.js';
+import { api, canDelete, canEdit, hasFeature, isAdmin, todayStr, useApp } from '../lib.js';
 import { Empty, Modal, ImageField } from '../components/ui.jsx';
 import {
   InvoiceSheet,

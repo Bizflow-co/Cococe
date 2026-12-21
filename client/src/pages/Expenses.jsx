@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Plus, Pencil, Trash2 } from 'lucide-react';
-import { api, canEdit, todayStr, useApp, canDelete } from '../lib.js';
+import { api, canDelete, canEdit, PERSONAL_METHODS, todayStr, useApp } from '../lib.js';
 import { Empty, FormModal } from '../components/ui.jsx';
 import { askConfirm } from '../dialog.jsx';
 
@@ -32,10 +32,12 @@ export default function Expenses({ intent, personal = false }) {
         .split(',')
         .map((c) => c.trim())
         .filter(Boolean);
-  const methods = (shop.payment_methods || 'Cash')
-    .split(',')
-    .map((m) => m.trim())
-    .filter(Boolean);
+  const methods = personal
+    ? PERSONAL_METHODS
+    : (shop.payment_methods || 'Cash')
+        .split(',')
+        .map((m) => m.trim())
+        .filter(Boolean);
   const fields = [
     { name: 'spent_on', label: 'Date', type: 'date', required: true, default: todayStr() },
     { name: 'category', label: 'Category', type: 'select', options: categories.map((c) => [c, c]) },
@@ -48,6 +50,16 @@ export default function Expenses({ intent, personal = false }) {
     },
     { name: 'description', label: 'Description', full: true },
   ];
+
+  /** An older personal expense keeps the method it was saved with until another one is picked. */
+  const fieldsOf = (r) =>
+    personal && !methods.includes(r.payment_method)
+      ? fields.map((f) =>
+          f.name === 'payment_method'
+            ? { ...f, options: [[r.payment_method || '', r.payment_method || 'Not set'], ...f.options] }
+            : f,
+        )
+      : fields;
 
   const lastDay = new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0).getDate();
   const load = useCallback(
@@ -153,8 +165,8 @@ export default function Expenses({ intent, personal = false }) {
                         onClick={() =>
                           setModal({
                             title: 'Edit expense',
-                            fields,
-                            initial: r,
+                            fields: fieldsOf(r),
+                            initial: personal ? { ...r, payment_method: r.payment_method || '' } : r,
                             onSave: async (d) => {
                               await api(`${base}/${r.id}`, { method: 'PUT', body: d });
                               toast('Saved');
