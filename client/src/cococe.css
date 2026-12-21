@@ -682,6 +682,7 @@
   text-decoration: underline !important;
 }
 .cc-flash-grid {
+  position: relative; /* keeps the cards' hidden labels inside, so the page can't scroll sideways */
   grid-auto-flow: column;
   grid-auto-columns: minmax(180px, calc((100% - 3 * 14px) / 4.6));
   grid-template-columns: none !important;
@@ -1214,13 +1215,17 @@
 .cc-tabs {
   display: flex;
   gap: 26px;
+  overflow-x: auto; /* small phones: swipe the tabs, not the page */
+  overflow-y: hidden;
+  scrollbar-width: none;
   border-bottom: 1px solid var(--cc-line);
 }
 .cc-tabs button {
+  flex-shrink: 0;
+  white-space: nowrap;
   background: none;
   border: 0;
   padding: 10px 0;
-  margin-bottom: -1px;
   font-size: 14px;
   font-weight: 600;
   color: var(--cc-muted);
