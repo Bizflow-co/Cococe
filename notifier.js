@@ -33,12 +33,17 @@ function getTransporter() {
   return transporter;
 }
 
+/** Every email ends with the same credit line as the printed documents (client/src/poweredBy.js). */
+const CREDIT =
+  '<p style="margin:24px 0 0;text-align:center;color:#8a8a8a;font:12px Arial,sans-serif">Powered by BizFlow.co</p>';
+const sendMail = (message) => getTransporter().sendMail({ ...message, html: `${message.html}${CREDIT}` });
+
 async function send(subject, html) {
   if (!emailConfigured()) {
     console.log(`[email skipped – not configured] ${subject}`);
     return { sent: false, reason: 'Email is not configured (check .env and notification email).' };
   }
-  await getTransporter().sendMail({
+  await sendMail({
     from: env.SMTP_FROM || env.SMTP_USER,
     to: recipient(),
     subject,
@@ -237,7 +242,7 @@ export async function sendDigest({ force = false } = {}) {
 export async function emailCustomer(to, subject, html) {
   if (!to || !(env.SMTP_HOST && env.SMTP_USER && env.SMTP_PASS)) return { sent: false };
   try {
-    await getTransporter().sendMail({ from: env.SMTP_FROM || env.SMTP_USER, to, subject, html });
+    await sendMail({ from: env.SMTP_FROM || env.SMTP_USER, to, subject, html });
     return { sent: true };
   } catch (e) {
     console.error('Customer email failed:', e.message);
@@ -362,7 +367,7 @@ export async function checkSmtp() {
 
 /** Emails a file (e.g. the daily backup). Throws when it can't be sent. */
 export async function emailFile(to, subject, html, attachment) {
-  await getTransporter().sendMail({
+  await sendMail({
     from: env.SMTP_FROM || env.SMTP_USER,
     to,
     subject,
@@ -381,7 +386,7 @@ export async function sendEmailCode(to, code, { minutes = 10, shop = 'Max Comput
     <p style="margin:0;color:#6b7770;font-size:13px">Didn't try to sign in? Ignore this email; nobody can get in without this code. Never share it with anyone, our team will never ask for it.</p>
   </div>`;
   try {
-    await getTransporter().sendMail({
+    await sendMail({
       from: env.SMTP_FROM || env.SMTP_USER,
       to,
       subject: `${code} is your ${shop} code`,

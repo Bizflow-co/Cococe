@@ -1,3 +1,4 @@
+import { POWERED_BY } from '../poweredBy.js';
 import { useEffect, useState } from 'react';
 import {
   ArrowDownLeft,
@@ -297,6 +298,7 @@ export default function PersonalAnalytics() {
         Saved = income − expenses. Loans, credits and money moved between your own payment methods are not
         income or expenses.
       </p>
+      <div className="powered-by print-only">{POWERED_BY}</div>
     </div>
   );
 }

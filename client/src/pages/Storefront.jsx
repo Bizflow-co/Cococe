@@ -1,3 +1,4 @@
+import { POWERED_BY } from '../poweredBy.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { homeScreenHelp, isInstalled, isMobileDevice, useInstall, useOnline } from '../pwa.js';
 import {
@@ -886,6 +887,7 @@ function Footer({ shop, categories, payments }) {
             <Link to="/privacy">Privacy</Link>
             <Link to="/terms">Terms</Link>
             <span>Your wish is our Priority</span>
+            <span>{POWERED_BY}</span>
           </span>
         </div>
       </div>
@@ -2778,6 +2780,7 @@ function OrderPage({ shop, money, no, token }) {
             <OrderTracker o={o} />
           </section>
           <OrderManage o={o} money={money} token={token} onChange={setO} />
+          <p className="powered-by print-only">{POWERED_BY}</p>
         </div>
 
         <aside className="st-co-side">

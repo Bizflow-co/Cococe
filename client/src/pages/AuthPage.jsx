@@ -1,3 +1,4 @@
+import { POWERED_BY } from '../poweredBy.js';
 import { useEffect, useState } from 'react';
 import {
   ShieldCheck,
@@ -253,6 +254,7 @@ export default function AuthPage({ onLoggedIn, notice, initialMode = 'login' }) 
           <p className="switch">
             <a href="/">← Back to the online store</a>
           </p>
+          <p className="powered-by">{POWERED_BY}</p>
         </div>
       </section>
     </div>

@@ -1,3 +1,4 @@
+import { POWERED_BY } from './poweredBy.js';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -1071,6 +1072,7 @@ export default function App() {
             {activeTab === 'workshop' && <WorkshopHub intent={pageIntent} />}
             </Suspense>
           </div>
+          <footer className="powered-by app-credit no-print">{POWERED_BY}</footer>
         </div>
       </div>
 

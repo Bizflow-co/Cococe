@@ -1467,3 +1467,9 @@
   color: var(--text);
   white-space: nowrap;
 }
+
+/* "Powered by BizFlow.co" under every dashboard page */
+.app-credit {
+  margin: 0;
+  padding: 14px 16px 18px;
+}

@@ -1,3 +1,4 @@
+import { POWERED_BY } from '../poweredBy.js';
 import { useEffect, useState } from 'react';
 import {
   ArrowDownLeft,
@@ -622,6 +623,7 @@ export default function Analytics() {
         expenses). Money in and out comes from the cash book; moving money between your own
         accounts is not counted.
       </p>
+      <div className="powered-by print-only">{POWERED_BY}</div>
     </div>
   );
 }
