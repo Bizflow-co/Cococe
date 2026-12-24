@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Plus, Pencil, Trash2, Search } from 'lucide-react';
-import { api, canDelete, canEdit, paymentMethods, todayStr, useApp } from '../lib.js';
+import { api, canDelete, canEdit, isPending, paymentMethods, todayStr, useApp, withPending } from '../lib.js';
 import { Badge, Empty, FormFields, FormModal, Modal, initialValues } from '../components/ui.jsx';
 import { useItemFields } from './Stock.jsx';
 import ProductSearch from '../components/ProductSearch.jsx';
@@ -350,7 +350,9 @@ function NewPurchase({ suppliers, onClose, onSaved }) {
           .filter(Boolean).length
       : Number(l.qty) || 0;
   const total = lines.reduce((t, l) => t + qtyOf(l) * (Number(l.unit_cost) || 0), 0);
-  const paidNum = form.paid === '' ? total : Number(form.paid) || 0;
+  // "Pending" = nothing paid now: the whole purchase is owed to the supplier (Loans)
+  const pending = isPending(form.payment_method);
+  const paidNum = pending ? 0 : form.paid === '' ? total : Number(form.paid) || 0;
   const balance = Math.max(0, total - paidNum);
   const setLine = (i, patch) =>
     setLines((ls) => ls.map((l, j) => (j === i ? { ...l, ...patch } : l)));
@@ -384,6 +386,7 @@ function NewPurchase({ suppliers, onClose, onSaved }) {
         method: 'POST',
         body: {
           ...form,
+          ...(pending && { paid: 0 }),
           supplier_id: supplierId === 'new' ? null : Number(supplierId),
           supplier_name: supplierName,
           items: lines.map((l) =>
@@ -602,17 +605,18 @@ function NewPurchase({ suppliers, onClose, onSaved }) {
               type="number"
               min="0"
               step="any"
-              placeholder={`${total} (full)`}
-              value={form.paid}
+              placeholder={pending ? '0 (pay later)' : `${total} (full)`}
+              value={pending ? '' : form.paid}
+              disabled={pending}
               onChange={setF('paid')}
             />
           </label>
-          {(paidNum > 0 || total === 0) && (
+          {(paidNum > 0 || total === 0 || pending) && (
             <label>
               Paid with *
               <select required value={form.payment_method} onChange={setF('payment_method')}>
                 <option value="">Choose…</option>
-                {methods.map((m) => (
+                {withPending(methods).map((m) => (
                   <option key={m} value={m}>
                     {m}
                   </option>

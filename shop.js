@@ -1084,9 +1084,11 @@ export function registerShopRoutes(app, { newStockItem }) {
           };
         });
         const total = round2(lines.reduce((t, l) => t + l.qty * l.cost, 0));
-        const paid = round2(
-          Math.min(b.paid === '' || b.paid == null ? total : num(b.paid, 'Amount paid'), total),
-        );
+        // "Pending": nothing paid now, the whole purchase is owed to the supplier (Loans)
+        const pendingPay = String(b.payment_method || '').trim().toLowerCase() === 'pending';
+        const paid = pendingPay
+          ? 0
+          : round2(Math.min(b.paid === '' || b.paid == null ? total : num(b.paid, 'Amount paid'), total));
         const balance = round2(total - paid);
         if (balance > 0) required(b.due_date, 'Due date for the unpaid balance');
 

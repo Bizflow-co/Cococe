@@ -55,6 +55,14 @@ export const paymentMethods = (shop) =>
     .map((m) => m.trim())
     .filter(Boolean);
 
+/**
+ * "Pending" = nothing is paid now. Offered on sales and purchases only (not in Settings, so it never
+ * shows on expenses, payroll…): a sale's whole total goes to Credits, a purchase's to Loans.
+ */
+export const PENDING = 'Pending';
+export const isPending = (m) => String(m || '').trim().toLowerCase() === 'pending';
+export const withPending = (methods) => [...methods.filter((m) => !isPending(m)), PENDING];
+
 /** Payment methods of the admin's personal workspace (keep in step with PERSONAL_ACCOUNTS in personal.js). */
 export const PERSONAL_METHODS = [
   'Bank of Kigali',

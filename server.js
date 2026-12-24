@@ -1582,8 +1582,9 @@ function registerDebtRoutes(kind, scope) {
             opt(b.specs),
             qty,
             item?.id ?? null,
-            // money lent / borrowed: which account it went through (a product on loan moves no money)
-            toStock ? null : (opt(b.payment_method)?.slice(0, 60) ?? null),
+            // money lent / borrowed: which account it went through. A product on loan keeps it as how
+            // it will be paid; it moves no money (the cash book leaves product loans out).
+            opt(b.payment_method)?.slice(0, 60) ?? null,
           );
         return { d: getDebt(r.lastInsertRowid), item };
       });

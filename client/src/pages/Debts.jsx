@@ -183,6 +183,8 @@ const loanFields = (stock, methods, products, stockExtra = []) => [
   ),
   ...(stock === 'add' ? forProduct(stockExtra) : []),
   ...only(isMoney, methodField(methods, 'Money received through (Cash, MoMo, bank…)')),
+  // a product loan moves no money now: the method is how it will be paid (no balance changes)
+  ...only(isProduct, methodField(methods, 'Payment method (how you will pay for it)')),
   { name: 'start_date', label: 'Date given', type: 'date', default: todayStr() },
   { name: 'due_date', label: 'Due date (pay by)', type: 'date', required: true },
   {
@@ -202,9 +204,9 @@ const loanFields = (stock, methods, products, stockExtra = []) => [
   },
 ];
 
-/** What is sent for a loan: a money loan carries no product, a product loan no payment method. */
+/** What is sent for a loan: a money loan carries no product details. */
 function loanBody({ loan_type, ...v }) {
-  if (loan_type === 'product') return { ...v, payment_method: null };
+  if (loan_type === 'product') return v;
   return { ...v, product: null, specs: null, qty: null, selling_price: undefined };
 }
 

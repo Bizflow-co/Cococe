@@ -17,7 +17,7 @@ import {
   Package,
   Gift,
 } from 'lucide-react';
-import { api, canDelete, canEdit, todayStr, useApp, CONDITION_LABEL } from '../lib.js';
+import { api, canDelete, canEdit, todayStr, useApp, CONDITION_LABEL, withPending } from '../lib.js';
 import { Badge, Empty, FormModal, Modal } from '../components/ui.jsx';
 import Receipt from '../components/Receipt.jsx';
 import { printList, esc } from '../printList.js';
@@ -78,10 +78,13 @@ function PointOfSale({ fromProforma }) {
   const [customer, setCustomer] = useState({ id: null, name: '', phone: '' });
   const [tradeins, setTradeins] = useState([]);
   const [discount, setDiscount] = useState('');
-  const methods = (shop.payment_methods || 'Cash')
-    .split(',')
-    .map((m) => m.trim())
-    .filter(Boolean);
+  // the shop's methods + "Pending" (customer pays later: the whole total goes to Credits)
+  const methods = withPending(
+    (shop.payment_methods || 'Cash')
+      .split(',')
+      .map((m) => m.trim())
+      .filter(Boolean),
+  );
   const [method, setMethod] = useState(methods[0]);
   const [ref, setRef] = useState('');
   const [paid, setPaid] = useState('');
