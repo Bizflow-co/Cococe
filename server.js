@@ -156,6 +156,50 @@ const userCount = () => db.prepare('SELECT COUNT(*) AS n FROM users').get().n;
 const activeAdminCount = () =>
   db.prepare("SELECT COUNT(*) AS n FROM users WHERE role='admin' AND status='active'").get().n;
 
+/*
+ * The super admin (developer) account. Set SUPERADMIN_EMAIL and SUPERADMIN_PASSWORD (and optionally
+ * SUPERADMIN_NAME) in .env or the hosting panel: on start the account is created as an active admin
+ * with the super admin mark. If an account with that email already exists it gets the mark (and is
+ * made an active admin) but its password is left as it is, so the setting can stay without resetting it.
+ */
+function ensureSuperAdmin() {
+  const email = String(process.env.SUPERADMIN_EMAIL || '').trim().toLowerCase();
+  if (!email) return;
+  try {
+    const u = db.prepare('SELECT * FROM users WHERE email = ?').get(email);
+    if (u) {
+      if (!u.super_admin || u.role !== 'admin' || u.status !== 'active') {
+        db.prepare(
+          "UPDATE users SET role = 'admin', status = 'active', staff_type = NULL, super_admin = 1 WHERE id = ?",
+        ).run(u.id);
+        console.log(`Super admin: ${email} marked as super admin`);
+      }
+      return;
+    }
+    const pw = String(process.env.SUPERADMIN_PASSWORD || '');
+    checkPasswordStrength(pw);
+    db.prepare(
+      `INSERT INTO users (name, email, password_hash, role, status, permissions, super_admin, activity_seen_id)
+       VALUES (?, ?, ?, 'admin', 'active', ?, 1, (SELECT COALESCE(MAX(id), 0) FROM activity))`,
+    ).run(
+      String(process.env.SUPERADMIN_NAME || '').trim() || 'Developer',
+      email,
+      hashPassword(pw),
+      JSON.stringify(cleanPermissions()),
+    );
+    console.log(`Super admin: created ${email}`);
+  } catch (e) {
+    console.error('Super admin account not created:', e.message);
+  }
+}
+ensureSuperAdmin();
+
+/** Only the super admin may change, reset or delete a super admin account. */
+const guardSuperAdmin = (req, u) => {
+  if (u.super_admin && !req.user.super_admin)
+    throw new Error("This is the developer's super admin account. Only the developer can change it.");
+};
+
 /* ================= AUTH (public) ================= */
 
 // For the uptime monitor (e.g. UptimeRobot): answers "ok" only when the app AND the database work.
@@ -3281,7 +3325,7 @@ app.get('/api/users', requireAdmin, (req, res) => {
   const rows = db
     .prepare(
       `
-    SELECT * FROM users ORDER BY CASE status WHEN 'pending' THEN 0 ELSE 1 END, name COLLATE NOCASE
+    SELECT * FROM users ORDER BY super_admin DESC, CASE status WHEN 'pending' THEN 0 ELSE 1 END, name COLLATE NOCASE
   `,
     )
     .all();
@@ -3328,9 +3372,11 @@ app.put(
   wrap((req, res) => {
     const u = getUser(req.params.id);
     if (!u) return res.status(404).json({ error: 'User not found' });
+    guardSuperAdmin(req, u);
     const b = req.body;
     const self = u.id === req.user.id;
-    const role = b.role === undefined ? u.role : b.role === 'admin' ? 'admin' : 'staff';
+    const role =
+      b.role === undefined || u.super_admin ? u.role : b.role === 'admin' ? 'admin' : 'staff';
     const status = b.status === undefined ? u.status : b.status;
     if (!['pending', 'active', 'disabled'].includes(status)) throw new Error('Invalid status');
     if (self && (role !== u.role || status !== u.status)) {
@@ -3395,6 +3441,7 @@ app.post(
   wrap((req, res) => {
     const u = getUser(req.params.id);
     if (!u) return res.status(404).json({ error: 'User not found' });
+    guardSuperAdmin(req, u);
     checkPasswordStrength(req.body.password);
     db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(
       hashPassword(req.body.password),
@@ -3413,6 +3460,7 @@ app.delete(
     const u = getUser(req.params.id);
     if (!u) return res.json({ ok: true });
     if (u.id === req.user.id) throw new Error("You can't delete your own account");
+    guardSuperAdmin(req, u);
     if (u.role === 'admin' && u.status === 'active' && activeAdminCount() <= 1) {
       throw new Error('There must be at least one active admin');
     }

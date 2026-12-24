@@ -46,6 +46,7 @@ import {
   BellRing,
   BellOff,
   SlidersHorizontal,
+  Terminal,
 } from 'lucide-react';
 import { useInstall } from './pwa.js';
 import { useIdleLogout } from './idle.js';
@@ -221,6 +222,7 @@ import {
 } from './lib.js';
 import { Badge, FormModal, Modal, Toast } from './components/ui.jsx';
 import AuthPage from './pages/AuthPage.jsx';
+import './dev.css';
 
 /**
  * Not signed in to the dashboard: everyone (admin, staff, customers) signs in on the one page at /signin.
@@ -839,7 +841,13 @@ export default function App() {
             <span className="brand-mark">
               <img src="/cococe-mark.png" alt="" />
             </span>
-            COCOCE Ltd
+            {me.super_admin ? (
+              <span className="brand-text dev-brand">
+                cococe<i>.dev</i>
+              </span>
+            ) : (
+              'COCOCE Ltd'
+            )}
           </div>
 
           {isAdmin(me) && (
@@ -958,6 +966,14 @@ export default function App() {
             </button>
             <GlobalSearch />
             <div className="top-right">
+              {me.super_admin && (
+                <span className="dev-chip" title="Signed in as the developer (super admin)">
+                  <Terminal />
+                  <span>
+                    <span className="dev-prompt">$</span> sudo <b>dev</b>
+                  </span>
+                </span>
+              )}
               {isAdmin(me) ? (
                 <StaffActivityBell alerts={a} />
               ) : (
@@ -1521,7 +1537,9 @@ function ProfileMenu({ me, onChangePw, onEditProfile, onLogout }) {
         </span>
         <span className="who">
           <b>{me.name}</b>
-          <small>{me.role === 'admin' ? 'admin' : me.staff_type || 'staff'}</small>
+          <small>
+            {me.super_admin ? 'super admin · dev' : me.role === 'admin' ? 'admin' : me.staff_type || 'staff'}
+          </small>
         </span>
         <ChevronDown size={16} color="#7b8194" />
       </button>

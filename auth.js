@@ -115,6 +115,7 @@ export function publicUser(u) {
     name: u.name,
     email: u.email,
     role: u.role,
+    super_admin: u.role === 'admin' && Boolean(u.super_admin),
     status: u.status,
     staff_type: u.role === 'admin' ? null : u.staff_type || null,
     profile_image: u.profile_image || null,

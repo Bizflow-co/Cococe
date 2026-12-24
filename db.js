@@ -740,6 +740,9 @@ addColumn('users', 'staff_type', 'TEXT');
 // the purchase price and everyone with stock access saw the selling price.
 addColumn('users', 'see_cost', 'INTEGER NOT NULL DEFAULT 0');
 addColumn('users', 'see_price', 'INTEGER NOT NULL DEFAULT 1');
+// Super admin (the developer): an admin account with full access that other admins can see in
+// Staff but cannot change, disable, reset or delete. Made from SUPERADMIN_* settings (server.js).
+addColumn('users', 'super_admin', 'INTEGER NOT NULL DEFAULT 0');
 // Last staff-activity entry the admin has seen (for the notification bell).
 {
   const had = db

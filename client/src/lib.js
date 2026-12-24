@@ -126,6 +126,7 @@ export const STATUS_LABEL = {
   active: 'Active',
   disabled: 'Disabled',
   admin: 'Admin',
+  superadmin: 'Super admin',
   staff: 'Staff',
   accountant: 'Accountant',
   seller: 'Seller',

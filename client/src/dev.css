@@ -1,0 +1,317 @@
+/*
+ * Developer look: <html data-dev="1"> while the super admin (developer) is signed in.
+ * Built on the dark theme (App.jsx forces data-theme="dark"): code-editor colours, a faint grid,
+ * mono type for labels and numbers, and a blue/violet accent in place of the shop green.
+ * The developer card in Staff (.dev-card) is styled for every admin, light or dark.
+ */
+:root[data-dev='1'][data-theme='dark'] {
+  --mono: 'JetBrains Mono', 'Cascadia Code', 'Fira Code', Consolas, 'SF Mono', monospace;
+  --bg: #0d1117;
+  --surface: #11161d;
+  --card: #161b22;
+  --text: #e6edf3;
+  --text-2: #c2cbd5;
+  --muted: #8b949e;
+  --border: #262c36;
+  --border-strong: #30363d;
+  --primary: #2f81f7;
+  --primary-h: #4493f8;
+  --primary-soft: rgba(56, 139, 253, 0.15);
+  --primary-ring: rgba(88, 166, 255, 0.4);
+  --forest: #0b1a33;
+  --ok: #3fb950;
+  --ok-soft: rgba(63, 185, 80, 0.15);
+  --info: #a371f7;
+  --info-soft: rgba(163, 113, 247, 0.15);
+  --shadow-green: 0 6px 20px rgba(47, 129, 247, 0.35);
+}
+:root[data-dev='1'] body {
+  background:
+    linear-gradient(rgba(88, 166, 255, 0.035) 1px, transparent 1px) 0 0 / 28px 28px,
+    linear-gradient(90deg, rgba(88, 166, 255, 0.035) 1px, transparent 1px) 0 0 / 28px 28px,
+    var(--bg);
+}
+:root[data-dev='1'] ::selection {
+  background: #1f4b8f;
+}
+:where(:root[data-dev='1']) a,
+:where(:root[data-dev='1']) .link-btn {
+  color: #58a6ff;
+}
+
+/* sidebar: an editor's file tree */
+:root[data-dev='1'] .sidebar {
+  background: #0b0f14;
+  border-right-color: var(--border);
+}
+:root[data-dev='1'] .dev-brand {
+  font-family: var(--mono);
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--text);
+}
+:root[data-dev='1'] .dev-brand i {
+  font-style: normal;
+  color: #58a6ff;
+}
+:root[data-dev='1'] .side-label {
+  font-family: var(--mono);
+  text-transform: none;
+  letter-spacing: 0;
+  color: #6e7681;
+}
+:root[data-dev='1'] .side-label::before {
+  content: '// ';
+  color: #3fb950;
+}
+:root[data-dev='1'] .side-nav button {
+  font-family: var(--mono);
+  font-size: 13px;
+  font-weight: 500;
+  border-radius: 8px;
+  color: var(--text-2);
+}
+:root[data-dev='1'] .side-nav button svg {
+  color: #6e7681;
+}
+:root[data-dev='1'] .side-nav button:hover {
+  background: #161b22;
+  color: var(--text);
+}
+:root[data-dev='1'] .side-nav button:hover svg {
+  color: #58a6ff;
+}
+:root[data-dev='1'] .side-nav button.active {
+  background: rgba(56, 139, 253, 0.14);
+  color: #e6edf3;
+  box-shadow: inset 3px 0 0 #58a6ff;
+  animation: none;
+}
+:root[data-dev='1'] .side-nav button.active svg {
+  color: #58a6ff;
+}
+:root[data-dev='1'] .side-panel,
+:root[data-dev='1'] .ws-switch {
+  background: #11161d;
+  border-color: var(--border);
+}
+
+/* top bar, headings, numbers */
+:root[data-dev='1'] .topbar {
+  background: rgba(13, 17, 23, 0.85);
+  border-bottom: 1px solid var(--border);
+}
+:root[data-dev='1'] .page-head h1 {
+  font-family: var(--mono);
+  letter-spacing: -0.03em;
+}
+:root[data-dev='1'] .page-head h1::before {
+  content: '> ';
+  color: #3fb950;
+}
+:root[data-dev='1'] .page-head p {
+  font-family: var(--mono);
+  font-size: 12.5px;
+}
+:root[data-dev='1'] th,
+:root[data-dev='1'] .chip,
+:root[data-dev='1'] .badge,
+:root[data-dev='1'] .profile small,
+:root[data-dev='1'] .balance {
+  font-family: var(--mono);
+}
+:root[data-dev='1'] th {
+  text-transform: none;
+  letter-spacing: 0;
+}
+:root[data-dev='1'] .card,
+:root[data-dev='1'] .table-wrap,
+:root[data-dev='1'] .modal {
+  border-color: var(--border);
+}
+:root[data-dev='1'] .avatar {
+  background: linear-gradient(135deg, #2f81f7, #a371f7);
+  color: #fff;
+}
+
+/* "$ sudo dev" chip in the top bar */
+.dev-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid #30363d;
+  background: #0b0f14;
+  color: #c9d1d9;
+  font-family: 'JetBrains Mono', 'Cascadia Code', Consolas, monospace;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+.dev-chip svg {
+  width: 16px;
+  height: 16px;
+  color: #3fb950;
+}
+.dev-chip b {
+  color: #58a6ff;
+  font-weight: 600;
+}
+.dev-prompt {
+  color: #3fb950;
+}
+@media (max-width: 720px) {
+  .dev-chip > span {
+    display: none;
+  }
+}
+
+/* ---------- Staff: the developer's card (seen by every admin) ---------- */
+.badge.superadmin {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: rgba(163, 113, 247, 0.16);
+  color: #a371f7;
+  font-family: 'JetBrains Mono', 'Cascadia Code', Consolas, monospace;
+}
+.badge.superadmin svg {
+  width: 13px;
+  height: 13px;
+}
+tr.dev-row > td {
+  padding: 10px 8px;
+  background: transparent !important;
+}
+tr.dev-row:hover > td {
+  background: transparent !important;
+}
+.dev-card {
+  border-radius: 12px;
+  overflow: hidden;
+  background: #0d1117;
+  border: 1px solid #30363d;
+  box-shadow: 0 10px 30px rgba(1, 4, 9, 0.25);
+  color: #c9d1d9;
+  font-family: 'JetBrains Mono', 'Cascadia Code', 'Fira Code', Consolas, monospace;
+}
+.dev-card-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  background: #161b22;
+  border-bottom: 1px solid #30363d;
+  font-size: 12px;
+  color: #8b949e;
+}
+.dev-card-bar i {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #ff5f57;
+}
+.dev-card-bar i:nth-child(2) {
+  background: #febc2e;
+}
+.dev-card-bar i:nth-child(3) {
+  background: #28c840;
+}
+.dev-card-bar span {
+  margin-left: 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dev-card-body {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 14px 16px;
+  flex-wrap: wrap;
+}
+.dev-avatar {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 10px;
+  overflow: hidden;
+  background: linear-gradient(135deg, #2f81f7, #a371f7);
+  color: #fff;
+}
+.dev-avatar svg {
+  width: 22px;
+  height: 22px;
+}
+.dev-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.dev-code {
+  flex: 1 1 280px;
+  margin: 0;
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: #c9d1d9;
+  background: none;
+  border: 0;
+  padding: 0;
+}
+.dev-code .k {
+  color: #ff7b72;
+}
+.dev-code .v {
+  color: #d2a8ff;
+}
+.dev-code .s {
+  color: #a5d6ff;
+}
+.dev-code .c {
+  color: #8b949e;
+  font-style: italic;
+}
+.dev-code .n {
+  color: #79c0ff;
+}
+.dev-code .ok {
+  color: #3fb950;
+}
+.dev-code .bad {
+  color: #f85149;
+}
+.dev-card-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+  margin-left: auto;
+}
+.dev-card-side .actions {
+  display: flex;
+  gap: 6px;
+}
+.dev-card-side button {
+  font-family: inherit;
+}
+.dev-lock {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 220px;
+  text-align: right;
+  font-size: 11.5px;
+  color: #8b949e;
+}
+.dev-lock svg {
+  flex: none;
+  width: 13px;
+  height: 13px;
+}

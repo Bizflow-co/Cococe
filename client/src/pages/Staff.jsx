@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Calculator, ShoppingCart, Wrench, ShieldCheck } from 'lucide-react';
+import { Calculator, ShoppingCart, Wrench, ShieldCheck, Terminal, Lock } from 'lucide-react';
 import { api, useApp } from '../lib.js';
 import { Badge, Empty, FormModal, Modal } from '../components/ui.jsx';
 import { askConfirm, showAlert } from '../dialog.jsx';
@@ -195,6 +195,7 @@ export default function Staff({ intent }) {
             {shown.length === 0 && <Empty cols={6}>No staff found.</Empty>}
             {shown.map((u) => {
               const given = Object.entries(u.permissions).filter(([, v]) => v !== 'none');
+              if (u.super_admin) return <DevRow key={u.id} u={u} me={me} onEdit={() => setEditing({ user: u })} onReset={() => openReset(u)} />;
               return (
                 <tr key={u.id}>
                   <td>
@@ -262,6 +263,59 @@ export default function Staff({ intent }) {
       {editing && <StaffForm {...editing} onClose={() => setEditing(null)} onSaved={load} />}
       {modal && <FormModal {...modal} onClose={() => setModal(null)} />}
     </section>
+  );
+}
+
+/** The developer's super admin account: shown to every admin, changeable only by the developer. */
+function DevRow({ u, me, onEdit, onReset }) {
+  const self = u.id === me.id;
+  return (
+    <tr className="dev-row">
+      <td colSpan={6}>
+        <div className="dev-card">
+          <div className="dev-card-bar" aria-hidden="true">
+            <i />
+            <i />
+            <i />
+            <span>~/cococe/staff/{u.email.split('@')[0]}.json</span>
+          </div>
+          <div className="dev-card-body">
+            <span className="dev-avatar" aria-hidden="true">
+              {u.profile_image ? <img src={u.profile_image} alt="" /> : <Terminal />}
+            </span>
+            <pre className="dev-code">
+              <span className="k">const</span> <span className="v">developer</span> = {'{'}
+              {'\n  '}name: <span className="s">"{u.name}"</span>,{self && <span className="c"> // you</span>}
+              {'\n  '}email: <span className="s">"{u.email}"</span>,
+              {'\n  '}role: <span className="s">"super_admin"</span>,
+              {'\n  '}access: <span className="s">"everything"</span>,
+              {'\n  '}status: <span className={u.status === 'active' ? 'ok' : 'bad'}>"{u.status}"</span>,
+              {'\n  '}lastLogin: {u.last_login ? <span className="s">"{u.last_login}"</span> : <span className="n">null</span>},
+              {'\n'}{'}'};
+            </pre>
+            <div className="dev-card-side">
+              <span className="badge superadmin">
+                <Terminal /> Super admin
+              </span>
+              {me.super_admin ? (
+                <div className="actions">
+                  <button className="small" onClick={onEdit}>
+                    Edit
+                  </button>
+                  <button className="small" onClick={onReset}>
+                    Reset password
+                  </button>
+                </div>
+              ) : (
+                <small className="dev-lock">
+                  <Lock /> Developer account · only the developer can change it
+                </small>
+              )}
+            </div>
+          </div>
+        </div>
+      </td>
+    </tr>
   );
 }
 
