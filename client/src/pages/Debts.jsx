@@ -10,7 +10,7 @@ import {
   Undo2,
 } from 'lucide-react';
 import { api, canDelete, canEdit, dueText, isAdmin, paymentMethods, PERSONAL_METHODS, todayStr, useApp, withPending } from '../lib.js';
-import { Badge, Empty, FormModal, Modal } from '../components/ui.jsx';
+import { Badge, Empty, FormFields, FormModal, initialValues, Modal } from '../components/ui.jsx';
 import GiveCredit from '../components/GiveCredit.jsx';
 import { useItemFields } from './Stock.jsx';
 import { askConfirm } from '../dialog.jsx';
@@ -66,7 +66,7 @@ const methodField = (methods, label) =>
       ]
     : [];
 
-const fieldsFor = (kind, stock = false, methods = null, products = [], stockExtra = []) =>
+const fieldsFor = (kind, stock = false, methods = null, products = [], stockExtra = [], moreItems = null) =>
   kind === 'credit'
     ? [
         { name: 'person', label: 'Debtor name (who owes me)', required: true, full: true },
@@ -96,7 +96,7 @@ const fieldsFor = (kind, stock = false, methods = null, products = [], stockExtr
         },
         { name: 'notes', label: 'Notes', type: 'textarea', full: true },
       ]
-    : loanFields(stock, methods, products, stockExtra);
+    : loanFields(stock, methods, products, stockExtra, moreItems);
 
 /** A loan is money borrowed (the default) or a product taken on loan. */
 /** The products of the purchase this loan comes from, one per line (`max` lines at most). */
@@ -117,7 +117,7 @@ const forProduct = (list) =>
  * stockExtra = the Stock › Add product fields (brand, category, device specs, warranty, photo, online
  * store…) offered when a business loan of a product is added; it goes into stock with them.
  */
-const loanFields = (stock, methods, products, stockExtra = []) => [
+const loanFields = (stock, methods, products, stockExtra = [], moreItems = null) => [
   {
     name: 'loan_type',
     label: 'What did you borrow?',
@@ -182,6 +182,10 @@ const loanFields = (stock, methods, products, stockExtra = []) => [
     ),
   ),
   ...(stock === 'add' ? forProduct(stockExtra) : []),
+  // more products in the same loan, each with its own details ("+ Add another product")
+  ...(stock === 'add' && moreItems
+    ? [{ name: 'more_items', type: 'custom', default: [], showIf: isProduct, render: moreItems }]
+    : []),
   ...only(isMoney, methodField(methods, 'Money received through (Cash, MoMo, bank…)')),
   // a product loan moves no money now: the method is how it will be paid (no balance changes)
   ...only(isProduct, methodField(methods, 'Payment method (how you will pay for it)')),
@@ -207,7 +211,63 @@ const loanFields = (stock, methods, products, stockExtra = []) => [
 /** What is sent for a loan: a money loan carries no product details. */
 function loanBody({ loan_type, ...v }) {
   if (loan_type === 'product') return v;
-  return { ...v, product: null, specs: null, qty: null, selling_price: undefined };
+  return { ...v, product: null, specs: null, qty: null, selling_price: undefined, more_items: undefined };
+}
+
+/** The fields of one more product in a loan: name, specs, loan price, quantity, selling price, stock details. */
+const moreItemFields = (products, stockExtra) => [
+  {
+    name: 'product',
+    label: 'Product',
+    full: true,
+    required: true,
+    suggestions: products,
+    placeholder: products.length ? 'Search a product or type a new one…' : undefined,
+  },
+  { name: 'specs', label: 'Specs', type: 'textarea', full: true },
+  { name: 'amount', label: 'Loan price (total) = purchase price', type: 'number', step: '0.01', min: 0.01, required: true },
+  { name: 'qty', label: 'Quantity', type: 'number', min: 1, step: '1', default: 1, showIf: (v) => !ticked(v.track_serials) },
+  { name: 'selling_price', label: 'Selling price (each)', type: 'number', step: '0.01', min: 0 },
+  ...stockExtra,
+];
+
+/** "+ Add another product": the 2nd, 3rd… products of a loan, each as its own card. */
+function MoreProducts({ list, onChange, fields, first }) {
+  const { money } = useApp();
+  const items = list || [];
+  const setItem = (i, k, v) => onChange(items.map((it, j) => (j === i ? { ...it, [k]: v } : it)));
+  const total =
+    Number(first || 0) + items.reduce((t, it) => t + (Number(it.amount) || 0), 0);
+  return (
+    <div className="loan-more">
+      {items.map((it, i) => (
+        <div key={i} className="buy-stock-details">
+          <h4>
+            Product {i + 2}
+            <button
+              type="button"
+              className="small danger"
+              style={{ marginLeft: 'auto' }}
+              onClick={() => onChange(items.filter((_, j) => j !== i))}
+            >
+              <Trash2 /> Remove
+            </button>
+          </h4>
+          <FormFields fields={fields} values={it} set={(k, v) => setItem(i, k, v)} autoFocus={false} />
+        </div>
+      ))}
+      <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', margin: '6px 0' }}>
+        <button type="button" onClick={() => onChange([...items, initialValues(fields)])}>
+          <Plus /> Add another product
+        </button>
+        {items.length > 0 && (
+          <span>
+            Total loan ({items.length + 1} products): <b>{money(total)}</b>
+          </span>
+        )}
+      </div>
+    </div>
+  );
 }
 
 /** Loans (money I owe) and Credits (money owed to me) share this page. */
@@ -257,6 +317,40 @@ export default function Debts({ kind, intent, personal = false }) {
       .catch(() => {});
   }, [isLoan, personal, edit]);
 
+  // people already saved (name, phone, email): typing a known name fills in the phone and email
+  const [people, setPeople] = useState([]);
+  useEffect(() => {
+    if (!edit) return;
+    api('/people' + (personal ? '?scope=personal' : ''))
+      .then(setPeople)
+      .catch(() => {});
+  }, [edit, personal]);
+  const withPeople = useCallback(
+    (fields) => {
+      if (!people.length) return fields;
+      const find = (v) => people.find((p) => p.name.toLowerCase() === String(v || '').trim().toLowerCase());
+      return fields.map((f) =>
+        f.name === 'person'
+          ? {
+              ...f,
+              suggestions: people.map((p) => p.name),
+              placeholder: 'Type a name or pick someone saved…',
+              fill: (v) => {
+                const p = find(v);
+                return p && { phone: p.phone, email: p.email };
+              },
+            }
+          : f,
+      );
+    },
+    [people],
+  );
+  const moreFields = useMemo(() => moreItemFields(productNames, stockExtra), [productNames, stockExtra]);
+  const renderMore = useCallback(
+    ({ value, set, values }) => <MoreProducts list={value} onChange={set} fields={moreFields} first={values.amount} />,
+    [moreFields],
+  );
+
   const load = useCallback(() => {
     refresh();
     return api('/' + mod)
@@ -273,7 +367,9 @@ export default function Debts({ kind, intent, personal = false }) {
         title:
           (personal ? 'Add personal ' : 'Add ') +
           (kind === 'loan' ? 'loan (money I owe)' : 'credit (money owed to me)'),
-        fields: fieldsFor(kind, isLoan && (personal ? 'choose' : 'add'), formMethods, productNames, stockExtra),
+        fields: withPeople(
+          fieldsFor(kind, isLoan && (personal ? 'choose' : 'add'), formMethods, productNames, stockExtra, renderMore),
+        ),
         intro:
           kind === 'credit'
             ? `Date given: ${new Date().toLocaleString('en-GB')} (set automatically, can't be changed).`
@@ -287,7 +383,7 @@ export default function Debts({ kind, intent, personal = false }) {
           load();
         },
       }),
-    [kind, mod, toast, load, formMethods, productNames, stockExtra],
+    [kind, mod, toast, load, formMethods, productNames, stockExtra, withPeople, renderMore],
   );
 
   useEffect(() => {

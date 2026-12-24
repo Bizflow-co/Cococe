@@ -157,7 +157,8 @@ export function movements(from, to) {
        WHERE kind = 'loan' AND COALESCE(scope, 'business') = 'business' AND stock_id IS NULL
          AND LOWER(COALESCE(payment_method, '')) <> 'pending'
          AND start_date BETWEEN ? AND ?
-         AND NOT EXISTS (SELECT 1 FROM purchases pu WHERE pu.debt_id = d.id)`,
+         AND NOT EXISTS (SELECT 1 FROM purchases pu WHERE pu.debt_id = d.id)
+         AND NOT EXISTS (SELECT 1 FROM loan_items li WHERE li.debt_id = d.id)`,
     )
     .all(from, to))
     add(

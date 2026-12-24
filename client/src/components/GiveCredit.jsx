@@ -35,6 +35,18 @@ export default function GiveCredit({ onClose, onSaved }) {
   });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  // people already saved: picking a known name fills in their phone
+  const [people, setPeople] = useState([]);
+  useEffect(() => {
+    api('/people')
+      .then(setPeople)
+      .catch(() => {});
+  }, []);
+  const pickName = (e) => {
+    const v = e.target.value;
+    const p = people.find((x) => x.name.toLowerCase() === v.trim().toLowerCase());
+    setC((o) => ({ ...o, customer_name: v, ...(p?.phone && { customer_phone: p.phone }) }));
+  };
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     const t = setInterval(() => setNow(new Date()), 1000);
@@ -135,7 +147,19 @@ export default function GiveCredit({ onClose, onSaved }) {
         <div className="grid2">
           <label>
             Customer name *
-            <input required autoFocus value={c.customer_name} onChange={set('customer_name')} />
+            <input
+              required
+              autoFocus
+              value={c.customer_name}
+              onChange={pickName}
+              list="give-credit-people"
+              placeholder={people.length ? 'Type a name or pick someone saved…' : undefined}
+            />
+            <datalist id="give-credit-people">
+              {people.map((p) => (
+                <option key={p.name} value={p.name} />
+              ))}
+            </datalist>
           </label>
           <label>
             Phone

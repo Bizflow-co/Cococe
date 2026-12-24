@@ -899,6 +899,19 @@ db.exec(
 );
 // receipt of the sale a credit came from, kept when that sale record is gone
 addColumn('debts', 'sale_receipt', 'TEXT');
+// A business loan of several products: one row per product (each went into stock as its own item).
+// A loan of a single product keeps it on debts.stock_id instead and has no rows here.
+db.exec(`
+  CREATE TABLE IF NOT EXISTS loan_items (
+    id       INTEGER PRIMARY KEY AUTOINCREMENT,
+    debt_id  INTEGER NOT NULL,
+    stock_id INTEGER,
+    name     TEXT NOT NULL,
+    qty      REAL NOT NULL DEFAULT 1,
+    amount   REAL NOT NULL DEFAULT 0
+  );
+  CREATE INDEX IF NOT EXISTS idx_loan_items_debt ON loan_items (debt_id);
+`);
 
 db.exec(`
   -- Daily plan / calendar entries for the admin's personal workspace.

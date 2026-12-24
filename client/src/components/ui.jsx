@@ -29,7 +29,7 @@ export function Modal({ title, onClose, wide, front = false, children }) {
 
 /**
  * A modal form generated from a list of field definitions.
- * field: { name, label, type?, required?, options?: [[value,label]], full?, step?, min?, minLength?, placeholder?, default?, suggestions?: [string], showIf?(values) }
+ * field: { name, label, type? ('custom' = render({ value, set, values })), fill?(value) → { field: value }, required?, options?: [[value,label]], full?, step?, min?, minLength?, placeholder?, default?, suggestions?: [string], showIf?(values) }
  * onSave(values) may throw; the error message is shown in the form.
  */
 export function FormModal({
@@ -83,7 +83,7 @@ export function initialValues(fields, initial = {}) {
   return Object.fromEntries(
     fields.map((f) => [
       f.name,
-      initial[f.name] ?? f.default ?? (f.type === 'select' ? f.options[0][0] : ''),
+      initial[f.name] ?? f.default ?? (f.type === 'select' ? f.options[0][0] : f.type === 'custom' ? null : ''),
     ]),
   );
 }
@@ -98,7 +98,12 @@ export function FormFields({ fields, values, set, autoFocus = true }) {
           {fields
             .filter((f) => !f.showIf || f.showIf(values))
             .map((f, i) =>
-              f.type === 'checkbox' ? (
+              // custom: the field draws itself (e.g. a list of extra products); render({ value, set, values })
+              f.type === 'custom' ? (
+                <div key={f.name} style={{ gridColumn: '1 / -1' }}>
+                  {f.render({ value: values[f.name], set: (v) => set(f.name, v), values })}
+                </div>
+              ) : f.type === 'checkbox' ? (
                 <label
                   key={f.name}
                   className="check"
@@ -122,7 +127,12 @@ export function FormFields({ fields, values, set, autoFocus = true }) {
                   <Field
                     f={f}
                     value={values[f.name]}
-                    onChange={(v) => set(f.name, v)}
+                    onChange={(v) => {
+                      set(f.name, v);
+                      // fill(value) → other fields to fill in, e.g. a saved person's phone and email
+                      const more = f.fill?.(v);
+                      if (more) for (const [k, x] of Object.entries(more)) if (x) set(k, x);
+                    }}
                     autoFocus={autoFocus && i === 0}
                   />
                 </label>

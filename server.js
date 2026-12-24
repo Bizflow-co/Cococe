@@ -1611,27 +1611,41 @@ function registerDebtRoutes(kind, scope) {
       const amount = num(b.amount, 'Amount', { min: 0.01 });
       // Business loan of a product: the product goes into stock, bought at the loan price.
       const toStock = kind === 'loan' && !personal && opt(b.product);
-      // a product tracked by serial number: one unit per serial typed in
-      const serials =
-        toStock && getFeatures().serials && truthy(b.track_serials) ? parseSerials(b.serials) : null;
-      if (serials && !serials.length) throw new Error('Enter the serial numbers (one per line)');
-      const qty = toStock ? (serials ? serials.length : num(b.qty || 1, 'Quantity', { min: 1 })) : null;
-      const { d, item } = transaction(() => {
-        let item = null;
-        if (toStock) {
-          // the same details as Stock › Add product; on the online store unless it was unticked
-          item = newStockItem(
-            { ...b, name: b.product, on_store: b.on_store ?? storeAuto() },
-            req.user,
-            {
-              cost: amount / qty, // buying price = loan price per unit
-              price: b.selling_price || 0, // set with the loan, whoever records it
-              qty,
-            },
-          );
-          if (serials) addSerials(item, serials, { cost: amount / qty, source: `On loan from ${b.person}` });
-          recordMovement(item, qty, `On loan from ${b.person}`, req.user);
-        }
+      // more products in the same loan ("Add another product"): each has its own name, quantity and price
+      const extras =
+        toStock && Array.isArray(b.more_items)
+          ? b.more_items.filter((x) => x && typeof x === 'object' && (opt(x.product) || Number(x.amount) > 0))
+          : [];
+      const multi = extras.length > 0;
+      const lines = toStock
+        ? [b, ...extras].map((src, i) => {
+            const tag = multi ? `Product ${i + 1}: ` : '';
+            const name = i === 0 ? opt(b.product) : required(opt(src.product), `${tag}name`);
+            const price = i === 0 ? amount : num(src.amount, `${tag}loan price`, { min: 0.01 });
+            // a product tracked by serial number: one unit per serial typed in
+            const serials =
+              getFeatures().serials && truthy(src.track_serials) ? parseSerials(src.serials) : null;
+            if (serials && !serials.length) throw new Error(`${tag}Enter the serial numbers (one per line)`);
+            const qty = serials ? serials.length : num(src.qty || 1, `${tag}Quantity`, { min: 1 });
+            return { src, name, price, serials, qty };
+          })
+        : [];
+      const total = multi ? round2(lines.reduce((t, l) => t + l.price, 0)) : amount;
+      const qty = toStock ? lines.reduce((t, l) => t + l.qty, 0) : null;
+      const { d, item, items } = transaction(() => {
+        // each product goes into stock with the same details as Stock › Add product; on the online
+        // store unless it was unticked. Buying price = its loan price per unit.
+        const items = lines.map((l) => {
+          const it = newStockItem({ ...l.src, name: l.name, on_store: l.src.on_store ?? storeAuto() }, req.user, {
+            cost: l.price / l.qty,
+            price: l.src.selling_price || 0, // set with the loan, whoever records it
+            qty: l.qty,
+          });
+          if (l.serials) addSerials(it, l.serials, { cost: l.price / l.qty, source: `On loan from ${b.person}` });
+          recordMovement(it, l.qty, `On loan from ${b.person}`, req.user);
+          return { it, l };
+        });
+        const item = multi ? null : items[0]?.it || null;
         const r = db
           .prepare(
             `
@@ -1644,7 +1658,7 @@ function registerDebtRoutes(kind, scope) {
             required(b.person, 'Name'),
             b.phone || null,
             b.email || null,
-            amount,
+            total,
             // credits are dated by the server (now) and can't be back-dated
             kind === 'credit' ? today() : b.start_date || today(),
             required(b.due_date, kind === 'credit' ? 'Date of payment' : 'Due date'),
@@ -1652,24 +1666,35 @@ function registerDebtRoutes(kind, scope) {
             scope,
             req.user.id,
             req.user.name,
-            opt(b.product),
-            opt(b.specs),
+            multi ? lines.map((l) => l.name).join(', ').slice(0, 300) : opt(b.product),
+            multi ? null : opt(b.specs),
             qty,
             item?.id ?? null,
             // money lent / borrowed: which account it went through. A product on loan keeps it as how
             // it will be paid; it moves no money (the cash book leaves product loans out).
             opt(b.payment_method)?.slice(0, 60) ?? null,
           );
-        return { d: getDebt(r.lastInsertRowid), item };
+        if (multi)
+          for (const { it, l } of items)
+            db.prepare('INSERT INTO loan_items (debt_id, stock_id, name, qty, amount) VALUES (?, ?, ?, ?, ?)').run(
+              r.lastInsertRowid,
+              it.id,
+              l.name,
+              l.qty,
+              l.price,
+            );
+        return { d: getDebt(r.lastInsertRowid), item, items: items.map((x) => x.it) };
       });
       logActivity(
         req.user,
         `Added ${label}`,
         personal
           ? d.person
-          : `${d.person}: ${d.amount}, due ${d.due_date}${item ? ` · ${item.name} × ${item.quantity} added to stock` : ''}`,
+          : `${d.person}: ${d.amount}, due ${d.due_date}${
+              items.length ? ` · ${items.map((i) => `${i.name} × ${i.quantity}`).join(', ')} added to stock` : ''
+            }`,
       );
-      if (item) await stockChanged(null, item);
+      for (const it of items) await stockChanged(null, it);
       res.status(201).json(d);
     }),
   );
@@ -1743,10 +1768,13 @@ function registerDebtRoutes(kind, scope) {
     if (!mine(d)) return res.json({ ok: true });
     // A loaned product goes with its loan: its stock item, stock history and unsold serials.
     // Sales already made from it stay (that money was really received).
-    const item = d.stock_id ? getItem(d.stock_id) : null;
-    if (item) {
+    const itemIds = [
+      d.stock_id,
+      ...db.prepare('SELECT stock_id FROM loan_items WHERE debt_id = ?').all(d.id).map((r) => r.stock_id),
+    ].filter(Boolean);
+    const loanItems = itemIds.map((id) => getItem(id)).filter(Boolean);
+    for (const item of loanItems) {
       const open = openOrdersWith(item.id);
-
       if (open.length)
         return res.status(400).json({
           error: `"${item.name}" is in open online order(s) ${open.map((o) => o.order_no).join(', ')}. Complete or cancel them first.`,
@@ -1755,7 +1783,8 @@ function registerDebtRoutes(kind, scope) {
     transaction(() => {
       db.prepare('DELETE FROM payments WHERE debt_id = ?').run(d.id);
       db.prepare('DELETE FROM debts WHERE id = ?').run(d.id);
-      if (item) {
+      db.prepare('DELETE FROM loan_items WHERE debt_id = ?').run(d.id);
+      for (const item of loanItems) {
         db.prepare("DELETE FROM serials WHERE item_id = ? AND status != 'sold'").run(item.id);
         db.prepare('DELETE FROM stock_movements WHERE item_id = ?').run(item.id);
         db.prepare('DELETE FROM stock WHERE id = ?').run(item.id);
@@ -1766,7 +1795,7 @@ function registerDebtRoutes(kind, scope) {
       `Deleted ${label}`,
       personal
         ? d.person
-        : `${d.person}: ${d.amount}${item ? ` · ${item.name} removed from stock` : ''}`,
+        : `${d.person}: ${d.amount}${loanItems.length ? ` · ${loanItems.map((i) => i.name).join(', ')} removed from stock` : ''}`,
     );
     res.json({ ok: true });
   });
@@ -1870,6 +1899,9 @@ function withLoanStock(rows, user) {
     )
     .all())
     (bought[i.debt_id] ||= []).push({ name: i.name, qty: i.qty });
+  // a loan of several products
+  for (const i of db.prepare('SELECT debt_id, name, qty FROM loan_items ORDER BY id').all())
+    (bought[i.debt_id] ||= []).push({ name: i.name, qty: i.qty });
   return rows.map((d) => {
     const s = d.stock_id ? stock.get(d.stock_id) : null;
     return {
@@ -1951,6 +1983,39 @@ for (const kind of ['loan', 'credit']) {
   registerDebtRoutes(kind, 'business');
   registerDebtRoutes(kind, 'personal');
 }
+
+/**
+ * People already saved in the system (lenders, debtors, customers, suppliers) with their phone and
+ * email, so the loan and credit forms can fill them in again. ?scope=personal = the admin's own records.
+ */
+app.get('/api/people', (req, res) => {
+  const personal = req.query.scope === 'personal';
+  const allowed = personal
+    ? req.user.role === 'admin'
+    : can(req.user, 'loans', 'edit') || can(req.user, 'credits', 'edit');
+  if (!allowed) return res.status(403).json({ error: 'Not allowed' });
+  const rows = db
+    .prepare(
+      "SELECT person AS name, phone, email FROM debts WHERE COALESCE(scope, 'business') = ? ORDER BY id DESC",
+    )
+    .all(personal ? 'personal' : 'business');
+  if (!personal) {
+    if (hasFeature('customers')) rows.push(...db.prepare('SELECT name, phone, email FROM customers ORDER BY id DESC').all());
+    if (hasFeature('suppliers')) rows.push(...db.prepare('SELECT name, phone, email FROM suppliers ORDER BY id DESC').all());
+  }
+  // one entry per name (the latest record first); a missing phone or email is taken from an older one
+  const people = new Map();
+  for (const r of rows) {
+    const name = String(r.name || '').trim();
+    if (!name) continue;
+    const key = name.toLowerCase().replace(/\s+/g, ' ');
+    const p = people.get(key) || { name, phone: '', email: '' };
+    p.phone ||= String(r.phone || '').trim();
+    p.email ||= String(r.email || '').trim();
+    people.set(key, p);
+  }
+  res.json([...people.values()].sort((a, b) => a.name.localeCompare(b.name)).slice(0, 3000));
+});
 
 app.delete(
   '/api/payments/:id',
