@@ -1,3 +1,4 @@
+import { LOGO_MARK } from './brand.js';
 import { POWERED_BY } from './poweredBy.js';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -840,7 +841,7 @@ export default function App() {
         <aside className={`sidebar ${sideOpen ? 'open' : ''}`}>
           <div className="brand">
             <span className="brand-mark">
-              <img src="/cococe-mark.png" alt="" />
+              <img src={LOGO_MARK} alt="" />
             </span>
             {me.super_admin ? (
               <span className="brand-text dev-brand">

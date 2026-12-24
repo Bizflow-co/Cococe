@@ -49,11 +49,11 @@ export const saleActive = () => {
 };
 
 /**
- * The Santa hat logo and icons are in the build (client/public/holiday/: logo-mark.png,
- * apple-touch-icon.png, icon-192.png, icon-512.png, icon-maskable-512.png). Until they are added,
- * the hat stays off and its switch is not shown.
+ * The Santa hat logos and icons are in the build (client/public/holiday/: cococe-mark.png,
+ * cococe-logo.png, apple-touch-icon.png, icon-192.png, icon-512.png, icon-maskable-512.png).
+ * Without them the hat stays off and its switch is not shown.
  */
-const hatReady = () => existsSync('client/dist/holiday/logo-mark.png');
+const hatReady = () => existsSync('client/dist/holiday/cococe-mark.png');
 
 /** Santa hat on the logo, the favicon and the installed app's icon (client/public/holiday/). */
 export const hatActive = () => {
@@ -70,7 +70,7 @@ export function holidayHtml(html) {
   if (!hatActive()) return html;
   return html
     .replace('<html lang="en">', '<html lang="en" data-holiday="1">')
-    .replace('href="/logo-mark.png"', 'href="/holiday/logo-mark.png"')
+    .replace('href="/cococe-mark.png"', 'href="/holiday/cococe-mark.png"')
     .replace('href="/icons/apple-touch-icon.png"', 'href="/holiday/apple-touch-icon.png"');
 }
 

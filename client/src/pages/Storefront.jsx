@@ -1,3 +1,4 @@
+import { LOGO } from '../brand.js';
 import { POWERED_BY } from '../poweredBy.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { homeScreenHelp, isInstalled, isMobileDevice, useInstall, useOnline } from '../pwa.js';
@@ -615,7 +616,7 @@ function SeasonBanner({ season }) {
 function Logo({ boxed }) {
   return (
     <Link to="/" className={`cc-logo ${boxed ? 'boxed' : ''}`} aria-label="COCOCE home">
-      <img src="/cococe-logo.png" alt="COCOCE · Your wish is our Priority" />
+      <img src={LOGO} alt="COCOCE · Your wish is our Priority" />
     </Link>
   );
 }

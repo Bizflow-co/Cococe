@@ -1,3 +1,4 @@
+import { LOGO } from '../brand.js';
 import { POWERED_BY } from '../poweredBy.js';
 import { useEffect, useState } from 'react';
 import {
@@ -121,7 +122,7 @@ export default function AuthPage({ onLoggedIn, notice, initialMode = 'login' }) 
     <div className="auth">
       <section className={`auth-art ${isAdmin ? 'admin' : ''}`}>
         <div className="brand mx-brand">
-          <img src="/cococe-logo.png" alt="COCOCE LTD" />
+          <img src={LOGO} alt="COCOCE LTD" />
         </div>
         <div>
           <h2>{art.title}</h2>

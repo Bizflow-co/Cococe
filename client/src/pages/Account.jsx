@@ -1,3 +1,4 @@
+import { LOGO } from '../brand.js';
 import { useEffect, useRef, useState } from 'react';
 import {
   LayoutDashboard,
@@ -199,7 +200,7 @@ export function SignInPage({ me, next, onSignedIn, codeChannel }) {
           <span className="st-auth-blob b2" />
           <span className="st-auth-blob b3" />
           <div className="st-auth-word cc-auth-logo">
-            <img src="/cococe-logo.png" alt="COCOCE" />
+            <img src={LOGO} alt="COCOCE" />
           </div>
           <h2 className="cc-auth-title">Your wish is our Priority.</h2>
           <p className="st-auth-tag">
@@ -238,7 +239,7 @@ export function SignInPage({ me, next, onSignedIn, codeChannel }) {
           ) : (
             <>
               <div className="st-auth-mlogo mx-brand">
-                <img src="/cococe-logo.png" alt="COCOCE" />
+                <img src={LOGO} alt="COCOCE" />
               </div>
               <div className={`st-auth-tabs ${isReg ? 'reg' : ''}`} role="tablist">
                 <span className="st-auth-pill" />
