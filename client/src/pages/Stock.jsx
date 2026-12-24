@@ -12,6 +12,9 @@ import {
   Download,
   FileSpreadsheet,
   FileDown,
+  Share2,
+  Copy,
+  MessageCircle,
 } from 'lucide-react';
 import {
   api,
@@ -410,6 +413,7 @@ export default function Stock({ intent }) {
   const [serialsOf, setSerialsOf] = useState(null);
   const [outOf, setOutOf] = useState(null);
   const [importing, setImporting] = useState(false);
+  const [sharing, setSharing] = useState(false);
   const addFields = useItemFields(false);
   const editFields = useItemFields(true);
   const cats = useCategories();
@@ -631,6 +635,14 @@ export default function Stock({ intent }) {
             </button>
           </>
         )}
+        <button
+          onClick={() => setSharing(true)}
+          title="Send the products shown to WhatsApp as a chat message (no purchase prices)"
+          disabled={!shown.length}
+        >
+          <Share2 />
+          Share
+        </button>
         {edit && (
           <button onClick={() => setImporting(true)}>
             <Upload />
@@ -763,6 +775,16 @@ export default function Stock({ intent }) {
           }}
         />
       )}
+      {sharing && (
+        <ShareStock
+          rows={shown}
+          shop={shop}
+          money={money}
+          showPrice={showPrice}
+          onClose={() => setSharing(false)}
+          toast={toast}
+        />
+      )}
       {outOf && (
         <SerialStockOut
           item={outOf}
@@ -775,6 +797,110 @@ export default function Stock({ intent }) {
         />
       )}
     </section>
+  );
+}
+
+/**
+ * Stock as a plain chat message for WhatsApp: name, details, selling price and quantity.
+ * Purchase (cost) prices are never put in it.
+ */
+export function stockMessage(rows, { shop, money, prices, qty, inStockOnly }) {
+  const list = rows.filter((s) => !inStockOnly || Number(s.quantity) > 0);
+  const groups = new Map();
+  for (const s of list) {
+    const c = s.category || 'Other';
+    if (!groups.has(c)) groups.set(c, []);
+    groups.get(c).push(s);
+  }
+  const line = (s) => {
+    const name = [s.brand && !s.name.toLowerCase().includes(s.brand.toLowerCase()) ? s.brand : '', s.name, s.model]
+      .filter(Boolean)
+      .join(' ');
+    const specs = [s.cpu, s.ram, s.storage, s.screen, s.color].filter(Boolean).join(', ');
+    const cond = s.item_condition && s.item_condition !== 'new' ? CONDITION_LABEL[s.item_condition] || s.item_condition : '';
+    let t = '• ' + name;
+    if (specs) t += ' (' + specs + ')';
+    if (cond) t += ' · ' + cond;
+    if (prices && Number(s.unit_price) > 0) t += ' — *' + money(s.unit_price) + '*';
+    if (qty) t += ' · ' + Number(s.quantity || 0) + ' ' + (s.unit || 'pcs') + (Number(s.quantity) > 0 ? '' : ' (out of stock)');
+    else if (Number(s.quantity) <= 0) t += ' (out of stock)';
+    return t;
+  };
+  const date = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  const out = [`*${shop?.shop_name || 'Our'} stock* · ${date}`, ''];
+  for (const [c, items] of [...groups].sort((a, b) => a[0].localeCompare(b[0]))) {
+    if (groups.size > 1) out.push('*' + c + '*');
+    out.push(...items.map(line), '');
+  }
+  if (shop?.shop_phone) out.push('Call / WhatsApp: ' + shop.shop_phone);
+  return { text: out.join('\n').trim(), count: list.length };
+}
+
+function ShareStock({ rows, shop, money, showPrice, onClose, toast }) {
+  const [opts, setOpts] = useState({ prices: showPrice, qty: true, inStockOnly: true });
+  const built = useMemo(() => stockMessage(rows, { shop, money, ...opts }), [rows, shop, money, opts]);
+  const [text, setText] = useState(null); // null = follow the options; a string once the user edits it
+  const msg = text ?? built.text;
+  const tick = (k) => (e) => {
+    setOpts((o) => ({ ...o, [k]: e.target.checked }));
+    setText(null);
+  };
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(msg);
+      toast('Copied · paste it in WhatsApp');
+    } catch {
+      toast('Could not copy: select the text and copy it');
+    }
+  };
+  const whatsapp = () => window.open('https://wa.me/?text=' + encodeURIComponent(msg), '_blank', 'noopener');
+  const share = () => navigator.share({ text: msg }).catch(() => {});
+  return (
+    <Modal wide title="Share stock on WhatsApp" onClose={onClose}>
+      <p className="hint">
+        {built.count} product(s) from the list shown (use the search and filters to choose). Purchase prices are
+        never included. You can change the message before sending.
+      </p>
+      <div className="row" style={{ gap: 16, flexWrap: 'wrap', margin: '8px 0' }}>
+        {showPrice && (
+          <label className="check">
+            <input type="checkbox" checked={opts.prices} onChange={tick('prices')} /> Selling prices
+          </label>
+        )}
+        <label className="check">
+          <input type="checkbox" checked={opts.qty} onChange={tick('qty')} /> Quantities
+        </label>
+        <label className="check">
+          <input type="checkbox" checked={opts.inStockOnly} onChange={tick('inStockOnly')} /> Only products in stock
+        </label>
+      </div>
+      <textarea
+        value={msg}
+        onChange={(e) => setText(e.target.value)}
+        rows={14}
+        style={{ width: '100%', fontFamily: 'inherit' }}
+        aria-label="Message"
+      />
+      {msg.length > 3500 && (
+        <p className="hint">
+          This message is long: if WhatsApp opens empty, use Copy and paste it into the chat.
+        </p>
+      )}
+      <div className="row end" style={{ gap: 8, flexWrap: 'wrap' }}>
+        <button onClick={onClose}>Close</button>
+        <button onClick={copy} disabled={!msg.trim()}>
+          <Copy /> Copy
+        </button>
+        {typeof navigator !== 'undefined' && navigator.share && (
+          <button onClick={share} disabled={!msg.trim()}>
+            <Share2 /> Share…
+          </button>
+        )}
+        <button className="primary" onClick={whatsapp} disabled={!msg.trim()}>
+          <MessageCircle /> Send on WhatsApp
+        </button>
+      </div>
+    </Modal>
   );
 }
 
