@@ -178,7 +178,7 @@ function productFields(b, before, qty, { storeOnly = false } = {}) {
   const itemId = Number(b.item_id ?? b.product_id) || null;
   const item = itemId
     ? db
-        .prepare(`SELECT id, name, unit_price FROM stock WHERE id = ?${storeOnly ? ' AND on_store = 1' : ''}`)
+        .prepare(`SELECT id, name, unit_price FROM stock WHERE id = ?${storeOnly ? " AND on_store = 1 AND length(image) > 0" : ''}`)
         .get(itemId)
     : null;
   const name = item ? item.name : (opt(b.product_name) || '').slice(0, 200) || null;

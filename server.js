@@ -332,7 +332,7 @@ function storeCategory(c) {
  * fast on a phone even with hundreds of products. The ?v= part changes when the picture changes.
  */
 const STORE_IMG = {
-  p: { table: 'stock', col: 'image', where: 'AND on_store = 1' },
+  p: { table: 'stock', col: 'image', where: 'AND on_store = 1 AND length(image) > 0' },
   c: { table: 'categories', col: 'image', where: '' },
   b: { table: 'brands', col: 'logo', where: '' },
 };
@@ -379,7 +379,7 @@ function storeData() {
   const shop = shopInfo();
   const ratings = ratingMap(); // approved reviews: average stars per product
   const items = db
-    .prepare('SELECT * FROM stock WHERE on_store = 1 ORDER BY created_at DESC, id DESC')
+    .prepare('SELECT * FROM stock WHERE on_store = 1 AND length(image) > 0 ORDER BY created_at DESC, id DESC')
     .all();
   // Units sold in the last 90 days, for "Top ranking" and "N sold" labels (only when Sales is on).
   const sold = {};
@@ -628,7 +628,7 @@ app.post(
     const seen = new Set();
     for (const line of b.items) {
       const s = db
-        .prepare('SELECT * FROM stock WHERE id = ? AND on_store = 1')
+        .prepare('SELECT * FROM stock WHERE id = ? AND on_store = 1 AND length(image) > 0')
         .get(Number(line.id));
       if (!s)
         throw new Error('A product in your cart is no longer available. Please refresh the page.');
@@ -700,7 +700,7 @@ app.post(
 );
 
 app.get('/api/store/products/:id', (req, res) => {
-  const s = db.prepare('SELECT * FROM stock WHERE id = ? AND on_store = 1').get(req.params.id);
+  const s = db.prepare('SELECT * FROM stock WHERE id = ? AND on_store = 1 AND length(image) > 0').get(req.params.id);
   if (!s) return res.status(404).json({ error: 'This product is no longer available' });
   res.json(storeItem(s));
 });
@@ -1275,7 +1275,7 @@ app.get('/api/brands', stockOrStore, (req, res) => {
       .prepare(
         `
     SELECT b.*, (SELECT COUNT(*) FROM stock s WHERE s.brand = b.name COLLATE NOCASE) AS products,
-      (SELECT COUNT(*) FROM stock s WHERE s.brand = b.name COLLATE NOCASE AND s.on_store = 1) AS on_store
+      (SELECT COUNT(*) FROM stock s WHERE s.brand = b.name COLLATE NOCASE AND s.on_store = 1 AND length(s.image) > 0) AS on_store
     FROM brands b ORDER BY b.name COLLATE NOCASE
   `,
       )
@@ -1405,7 +1405,7 @@ app.get('/api/categories', stockOrStore, (req, res) => {
     .prepare(
       `
     SELECT c.*, (SELECT COUNT(*) FROM stock s WHERE s.category = c.name COLLATE NOCASE) AS products,
-      (SELECT COUNT(*) FROM stock s WHERE s.category = c.name COLLATE NOCASE AND s.on_store = 1) AS on_store
+      (SELECT COUNT(*) FROM stock s WHERE s.category = c.name COLLATE NOCASE AND s.on_store = 1 AND length(s.image) > 0) AS on_store
     FROM categories c ORDER BY c.name COLLATE NOCASE
   `,
     )

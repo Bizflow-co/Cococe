@@ -355,7 +355,7 @@ export function registerSeoRoutes(app, { getStore, getPages }) {
     const pages = getPages();
     const changed = new Map(
       db
-        .prepare('SELECT id, updated_at, created_at FROM stock WHERE on_store = 1')
+        .prepare('SELECT id, updated_at, created_at FROM stock WHERE on_store = 1 AND length(image) > 0')
         .all()
         .map((r) => [r.id, String(r.updated_at || r.created_at || '').slice(0, 10)]),
     );

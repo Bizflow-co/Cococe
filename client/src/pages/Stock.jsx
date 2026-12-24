@@ -379,7 +379,7 @@ export function useItemFields(editing) {
         type: 'checkbox',
         full: true,
         default: !editing && storeAuto,
-        help: 'Customers will see this product, its price and stock status on the online store (the home page). Products with no selling price stay hidden.',
+        help: 'Customers will see this product, its price and stock status on the online store (the home page). Products with no selling price or no photo stay hidden.',
       },
       {
         name: 'store_description',

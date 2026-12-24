@@ -49,7 +49,7 @@ export function registerReviewStoreRoutes(app) {
     '/api/store/products/:id/reviews',
     wrap((req, res) => {
       const id = Number(req.params.id);
-      const item = db.prepare('SELECT id, name FROM stock WHERE id = ? AND on_store = 1').get(id);
+      const item = db.prepare('SELECT id, name FROM stock WHERE id = ? AND on_store = 1 AND length(image) > 0').get(id);
       if (!item) return res.status(404).json({ error: 'This product is no longer available' });
       const key = `review:${req.ip}`;
       if (limitWait(key))
