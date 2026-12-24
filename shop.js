@@ -132,7 +132,7 @@ function getSaleFull(id, user) {
 
 /* ================= routes ================= */
 
-export function registerShopRoutes(app) {
+export function registerShopRoutes(app, { newStockItem }) {
   /* ---------- feature list for the UI ---------- */
   app.get('/api/features', (req, res) => res.json(getFeatures()));
 
@@ -1055,11 +1055,17 @@ export function registerShopRoutes(app) {
               throw new Error("You don't have edit access to stock, so you can't add a new product to it");
             if (db.prepare('SELECT 1 FROM stock WHERE name = ? COLLATE NOCASE').get(name))
               throw new Error(`"${name}" is already in Stock. Pick it from the search box instead.`);
-            const price = num(l.unit_price, `Selling price of ${name}`, { min: 0.01 });
-            const r = db
-              .prepare('INSERT INTO stock (name, quantity, unit, cost_price, unit_price) VALUES (?, 0, ?, ?, ?)')
-              .run(name, 'pcs', line.cost, price);
-            return { ...line, item: getItem(r.lastInsertRowid) };
+            // the details typed in for Stock (brand, category, specs, photo…): the same as Stock › Add product
+            const details = l.details && typeof l.details === 'object' ? l.details : {};
+            const price = canSeePrice(req.user)
+              ? num(l.unit_price ?? details.unit_price, `Selling price of ${name}`, { min: 0.01 })
+              : 0;
+            const tracked = f.serials && details.track_serials && details.track_serials !== '0';
+            const serials = tracked ? parseSerials(details.serials) : null;
+            if (tracked && !serials.length)
+              throw new Error(`Enter the serial numbers for ${name} (one per line)`);
+            const item = newStockItem({ ...details, name }, req.user, { cost: line.cost, price });
+            return serials ? { ...line, item, qty: serials.length, serials } : { ...line, item };
           }
           const item = getItem(l.item_id);
           if (!item) throw new Error('Choose a product for every line');

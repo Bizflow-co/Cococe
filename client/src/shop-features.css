@@ -412,6 +412,25 @@
 .buy-extra .check input[type='number'] {
   width: 140px;
 }
+/* a custom product going into Stock: the Stock › Add product fields */
+.buy-stock-details {
+  grid-column: 1 / -1;
+  margin: 2px 0 6px;
+  padding: 12px 14px 4px;
+  border: 1px dashed var(--border-strong, var(--border, #d6dae3));
+  border-radius: var(--radius-sm, 12px);
+  background: var(--surface, #fff);
+}
+.buy-stock-details h4 {
+  margin: 0 0 8px;
+  font-size: 14px;
+}
+.buy-stock-details h4 small {
+  display: block;
+  margin-top: 2px;
+  font-weight: 400;
+  color: var(--muted);
+}
 .buy-serials {
   grid-column: 1 / -1;
   margin: 0 0 4px;

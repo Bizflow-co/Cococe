@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Plus, Pencil, Trash2, Search } from 'lucide-react';
 import { api, canDelete, canEdit, paymentMethods, todayStr, useApp } from '../lib.js';
-import { Badge, Empty, FormModal, Modal } from '../components/ui.jsx';
+import { Badge, Empty, FormFields, FormModal, Modal, initialValues } from '../components/ui.jsx';
+import { useItemFields } from './Stock.jsx';
 import ProductSearch from '../components/ProductSearch.jsx';
 import { askConfirm, showAlert } from '../dialog.jsx';
 
@@ -318,10 +319,32 @@ function NewPurchase({ suppliers, onClose, onSaved }) {
       .catch(() => {});
   }, []);
   const item = (id) => catalog.find((c) => String(c.id) === String(id));
-  const tracks = (id) => Boolean(feature('serials') && item(id)?.track_serials);
+  // A custom product put in Stock gets the same fields as Stock › Add product. Its name, quantity and
+  // cost come from the purchase line, so those are left out here.
+  const itemFields = useItemFields(false);
+  const detailFields = useMemo(
+    () =>
+      itemFields
+        .filter((f) => !['name', 'quantity', 'cost_price'].includes(f.name))
+        .map((f) =>
+          f.name === 'unit_price'
+            ? { ...f, required: true, min: 0.01, default: '' }
+            : f.name === 'serials'
+              ? { ...f, label: 'Serial numbers / IMEI bought (one per line)', required: true }
+              : f,
+        ),
+    [itemFields],
+  );
+  const on = (v) => Boolean(v) && v !== '0' && v !== 'false';
+  /** Is this line counted by serial number (a stock product that tracks them, or a new one that will)? */
+  const tracks = (l) =>
+    Boolean(
+      feature('serials') &&
+        (l.custom ? l.to_stock && on(l.details?.track_serials) : item(l.item_id)?.track_serials),
+    );
   const qtyOf = (l) =>
-    tracks(l.item_id)
-      ? l.serials
+    tracks(l)
+      ? String((l.custom ? l.details?.serials : l.serials) || '')
           .split(/[\n,]+/)
           .map((s) => s.trim())
           .filter(Boolean).length
@@ -336,13 +359,13 @@ function NewPurchase({ suppliers, onClose, onSaved }) {
     setLines((ls) => {
       const at = ls.findIndex((l) => String(l.item_id) === id);
       if (at < 0) return [...ls, { item_id: id, qty: 1, unit_cost: item(id)?.cost_price ?? '', serials: '' }];
-      return tracks(id) ? ls : ls.map((l, j) => (j === at ? { ...l, qty: (Number(l.qty) || 0) + 1 } : l));
+      return tracks(ls[at]) ? ls : ls.map((l, j) => (j === at ? { ...l, qty: (Number(l.qty) || 0) + 1 } : l));
     });
   /** A product typed in by hand: it isn't in stock (it can be put there with its tick box). */
   const addCustom = (name = '') =>
     setLines((ls) => [
       ...ls,
-      { key: `c${Date.now()}-${ls.length}`, custom: true, name, qty: 1, unit_cost: '', to_stock: false, unit_price: '' },
+      { key: `c${Date.now()}-${ls.length}`, custom: true, name, qty: 1, unit_cost: '', to_stock: false, details: null },
     ]);
   const close = async () => {
     if (lines.length && !(await askConfirm('Close without saving this purchase? The products you added will be lost.')))
@@ -367,10 +390,10 @@ function NewPurchase({ suppliers, onClose, onSaved }) {
             l.custom
               ? {
                   name: l.name,
-                  qty: Number(l.qty),
+                  qty: qtyOf(l),
                   unit_cost: Number(l.unit_cost),
                   to_stock: l.to_stock,
-                  unit_price: l.unit_price,
+                  ...(l.to_stock && { details: l.details, unit_price: l.details?.unit_price }),
                 }
               : {
                   item_id: Number(l.item_id),
@@ -480,7 +503,7 @@ function NewPurchase({ suppliers, onClose, onSaved }) {
                   ) : (
                     <b>{name}</b>
                   )}
-                  {tracks(l.item_id) ? (
+                  {tracks(l) ? (
                     <input disabled value={qtyOf(l)} aria-label={`Quantity of ${name}, from its serial numbers`} />
                   ) : (
                     <input
@@ -521,30 +544,41 @@ function NewPurchase({ suppliers, onClose, onSaved }) {
                           <input
                             type="checkbox"
                             checked={l.to_stock}
-                            onChange={(e) => setLine(i, { to_stock: e.target.checked })}
+                            onChange={(e) =>
+                              setLine(i, {
+                                to_stock: e.target.checked,
+                                details: l.details || initialValues(detailFields),
+                              })
+                            }
                           />
                           Also add it to my Stock
                         </label>
                       ) : (
                         <span className="hint">Not added to stock</span>
                       )}
-                      {l.to_stock && (
-                        <label className="check">
-                          Selling price *
-                          <input
-                            type="number"
-                            min="0.01"
-                            step="any"
-                            required
-                            aria-label={`Selling price of ${name}`}
-                            value={l.unit_price}
-                            onChange={(e) => setLine(i, { unit_price: e.target.value })}
-                          />
-                        </label>
-                      )}
                     </div>
                   )}
-                  {tracks(l.item_id) && (
+                  {l.custom && l.to_stock && l.details && (
+                    <div className="buy-stock-details">
+                      <h4>
+                        Stock details for {name}
+                        <small>
+                          The same as Stock › Add product. Quantity and buying price come from this purchase.
+                        </small>
+                      </h4>
+                      <FormFields
+                        fields={detailFields}
+                        values={l.details}
+                        autoFocus={false}
+                        set={(k, v) =>
+                          setLines((ls) =>
+                            ls.map((x, j) => (j === i ? { ...x, details: { ...x.details, [k]: v } } : x)),
+                          )
+                        }
+                      />
+                    </div>
+                  )}
+                  {!l.custom && tracks(l) && (
                     <label className="buy-serials">
                       Serial numbers of {name} (one per line) *
                       <textarea

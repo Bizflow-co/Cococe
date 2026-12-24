@@ -41,14 +41,7 @@ export function FormModal({
   onClose,
   submitLabel = 'Save',
 }) {
-  const [values, setValues] = useState(() =>
-    Object.fromEntries(
-      fields.map((f) => [
-        f.name,
-        initial[f.name] ?? f.default ?? (f.type === 'select' ? f.options[0][0] : ''),
-      ]),
-    ),
-  );
+  const [values, setValues] = useState(() => initialValues(fields, initial));
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const set = (name, v) => setValues((s) => ({ ...s, [name]: v }));
@@ -70,6 +63,37 @@ export function FormModal({
     <Modal title={title} onClose={onClose}>
       <form onSubmit={submit}>
         {intro && <p className="hint">{intro}</p>}
+        <FormFields fields={fields} values={values} set={set} />
+        <p className="error">{error}</p>
+        <div className="row end">
+          <button type="button" onClick={onClose}>
+            Cancel
+          </button>
+          <button className="primary" disabled={busy}>
+            {busy ? 'Saving…' : submitLabel}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+/** Starting values of a field list: the saved value, else the field's default (a select: its first option). */
+export function initialValues(fields, initial = {}) {
+  return Object.fromEntries(
+    fields.map((f) => [
+      f.name,
+      initial[f.name] ?? f.default ?? (f.type === 'select' ? f.options[0][0] : ''),
+    ]),
+  );
+}
+
+/**
+ * The fields of a form in a two-column grid, as in FormModal; also used inside bigger forms
+ * (e.g. a purchase line's stock details). set(name, value) changes one value.
+ */
+export function FormFields({ fields, values, set, autoFocus = true }) {
+  return (
         <div className="grid2">
           {fields
             .filter((f) => !f.showIf || f.showIf(values))
@@ -99,23 +123,12 @@ export function FormModal({
                     f={f}
                     value={values[f.name]}
                     onChange={(v) => set(f.name, v)}
-                    autoFocus={i === 0}
+                    autoFocus={autoFocus && i === 0}
                   />
                 </label>
               ),
             )}
         </div>
-        <p className="error">{error}</p>
-        <div className="row end">
-          <button type="button" onClick={onClose}>
-            Cancel
-          </button>
-          <button className="primary" disabled={busy}>
-            {busy ? 'Saving…' : submitLabel}
-          </button>
-        </div>
-      </form>
-    </Modal>
   );
 }
 

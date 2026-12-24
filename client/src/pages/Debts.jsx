@@ -12,6 +12,7 @@ import {
 import { api, canDelete, canEdit, dueText, isAdmin, paymentMethods, PERSONAL_METHODS, todayStr, useApp } from '../lib.js';
 import { Badge, Empty, FormModal, Modal } from '../components/ui.jsx';
 import GiveCredit from '../components/GiveCredit.jsx';
+import { useItemFields } from './Stock.jsx';
 import { askConfirm } from '../dialog.jsx';
 
 /** Admins and Accountant staff confirm the money of a fully paid credit was received. */
@@ -65,7 +66,7 @@ const methodField = (methods, label) =>
       ]
     : [];
 
-const fieldsFor = (kind, stock = false, methods = null, products = []) =>
+const fieldsFor = (kind, stock = false, methods = null, products = [], stockExtra = []) =>
   kind === 'credit'
     ? [
         { name: 'person', label: 'Debtor name (who owes me)', required: true, full: true },
@@ -95,7 +96,7 @@ const fieldsFor = (kind, stock = false, methods = null, products = []) =>
         },
         { name: 'notes', label: 'Notes', type: 'textarea', full: true },
       ]
-    : loanFields(stock, methods, products);
+    : loanFields(stock, methods, products, stockExtra);
 
 /** A loan is money borrowed (the default) or a product taken on loan. */
 /** The products of the purchase this loan comes from, one per line (`max` lines at most). */
@@ -107,8 +108,16 @@ const boughtText = (d, max = Infinity) => {
 const isMoney = (v) => v.loan_type !== 'product';
 const isProduct = (v) => v.loan_type === 'product';
 const only = (test, list) => list.map((f) => ({ ...f, showIf: test }));
+const ticked = (v) => Boolean(v) && v !== '0' && v !== 'false';
+/** For a product loan: shown only for products, and only when the stock field's own condition holds. */
+const forProduct = (list) =>
+  list.map((f) => ({ ...f, showIf: (v) => isProduct(v) && (!f.showIf || f.showIf(v)) }));
 
-const loanFields = (stock, methods, products) => [
+/**
+ * stockExtra = the Stock › Add product fields (brand, category, device specs, warranty, photo, online
+ * store…) offered when a business loan of a product is added; it goes into stock with them.
+ */
+const loanFields = (stock, methods, products, stockExtra = []) => [
   {
     name: 'loan_type',
     label: 'What did you borrow?',
@@ -165,8 +174,14 @@ const loanFields = (stock, methods, products) => [
       min: 0.01,
       required: true,
     },
-    ...loanStockFields(stock === 'choose' ? false : stock),
   ]),
+  // quantity comes from the serial numbers when the product is tracked by serial
+  ...forProduct(
+    loanStockFields(stock === 'choose' ? false : stock).map((f) =>
+      f.name === 'qty' ? { ...f, showIf: (v) => !ticked(v.track_serials) } : f,
+    ),
+  ),
+  ...(stock === 'add' ? forProduct(stockExtra) : []),
   ...only(isMoney, methodField(methods, 'Money received through (Cash, MoMo, bank…)')),
   { name: 'start_date', label: 'Date given', type: 'date', default: todayStr() },
   { name: 'due_date', label: 'Due date (pay by)', type: 'date', required: true },
@@ -212,6 +227,23 @@ export default function Debts({ kind, intent, personal = false }) {
   const stockCredit = kind === 'credit' && !personal; // business credits are linked to stock
   const isLoan = kind === 'loan';
 
+  // Business loans of a product: the same details as Stock › Add product. The loan form already has
+  // the name, quantity, prices and specs, so those are left out.
+  const itemFields = useItemFields(false);
+  const stockExtra = useMemo(
+    () =>
+      isLoan && !personal
+        ? itemFields
+            .filter((f) => !['name', 'quantity', 'unit_price', 'cost_price', 'specs'].includes(f.name))
+            .map((f) =>
+              f.name === 'serials'
+                ? { ...f, label: 'Serial numbers / IMEI (one per line)', required: true }
+                : f,
+            )
+        : [],
+    [itemFields, isLoan, personal],
+  );
+
   // Business loans: the product names already in stock, to search while typing the product.
   const [productNames, setProductNames] = useState([]);
   useEffect(() => {
@@ -237,7 +269,7 @@ export default function Debts({ kind, intent, personal = false }) {
         title:
           (personal ? 'Add personal ' : 'Add ') +
           (kind === 'loan' ? 'loan (money I owe)' : 'credit (money owed to me)'),
-        fields: fieldsFor(kind, isLoan && (personal ? 'choose' : 'add'), methods, productNames),
+        fields: fieldsFor(kind, isLoan && (personal ? 'choose' : 'add'), methods, productNames, stockExtra),
         intro:
           kind === 'credit'
             ? `Date given: ${new Date().toLocaleString('en-GB')} (set automatically, can't be changed).`
@@ -251,7 +283,7 @@ export default function Debts({ kind, intent, personal = false }) {
           load();
         },
       }),
-    [kind, mod, toast, load, methods, productNames],
+    [kind, mod, toast, load, methods, productNames, stockExtra],
   );
 
   useEffect(() => {

@@ -796,7 +796,7 @@ const requireUnlocked = (req, res, next) =>
     ? next()
     : res.status(423).json({ error: 'Enter your password to open the dashboard', locked: true });
 
-const { createSale } = registerShopRoutes(app);
+const { createSale } = registerShopRoutes(app, { newStockItem });
 registerPushRoutes(app);
 registerChatRoutes(app);
 registerRepairRoutes(app);
@@ -900,6 +900,23 @@ function itemFields(b, before, user) {
   ];
 }
 const truthy = (v) => Boolean(v) && v !== '0' && v !== 'false';
+
+/**
+ * A new stock product from the same fields as Stock › Add product (brand, model, category, device specs,
+ * warranty, photo, online store…), made while recording a purchase or a loan of a product.
+ * `cost` (buying price per unit) and `price` (selling price) are set by the purchase / loan, whoever
+ * records it. Quantity starts at 0 (or `qty`); serial numbers are added by the caller.
+ */
+function newStockItem(b, user, { cost, price, qty = 0 }) {
+  const fields = itemFields({ ...b, unit_price: price }, null, user);
+  fields[4] = round2(num(price || 0, 'Selling price'));
+  fields[10] = round2(cost);
+  fields[14] = truthy(b.on_store) && fields[4] > 0 ? 1 : 0;
+  const r = db
+    .prepare(`INSERT INTO stock (${ITEM_COLS}, quantity) VALUES (${fields.map(() => '?').join(', ')}, ?)`)
+    .run(...fields, qty);
+  return getItem(r.lastInsertRowid);
+}
 const SPEC_COLS = ['ram', 'storage', 'color', 'cpu', 'screen'];
 const DEVICE_TYPES = ['computer', 'phone', 'tablet', 'watch', 'screen', 'other'];
 const ITEM_COLS =
@@ -1520,28 +1537,25 @@ function registerDebtRoutes(kind, scope) {
       const amount = num(b.amount, 'Amount', { min: 0.01 });
       // Business loan of a product: the product goes into stock, bought at the loan price.
       const toStock = kind === 'loan' && !personal && opt(b.product);
-      const qty = toStock ? num(b.qty || 1, 'Quantity', { min: 1 }) : null;
+      // a product tracked by serial number: one unit per serial typed in
+      const serials =
+        toStock && getFeatures().serials && truthy(b.track_serials) ? parseSerials(b.serials) : null;
+      if (serials && !serials.length) throw new Error('Enter the serial numbers (one per line)');
+      const qty = toStock ? (serials ? serials.length : num(b.qty || 1, 'Quantity', { min: 1 })) : null;
       const { d, item } = transaction(() => {
         let item = null;
         if (toStock) {
-          const fields = itemFields(
-            {
-              name: b.product,
-              specs: b.specs,
-              unit_price: b.selling_price || 0,
-              on_store: storeAuto() && Number(b.selling_price) > 0,
-            },
-            null,
+          // the same details as Stock › Add product; on the online store unless it was unticked
+          item = newStockItem(
+            { ...b, name: b.product, on_store: b.on_store ?? storeAuto() },
             req.user,
+            {
+              cost: amount / qty, // buying price = loan price per unit
+              price: b.selling_price || 0, // set with the loan, whoever records it
+              qty,
+            },
           );
-          fields[4] = num(b.selling_price || 0, 'Selling price'); // set with the loan, whoever records it
-          fields[10] = Math.round((amount / qty) * 100) / 100; // buying price = loan price per unit
-          const s = db
-            .prepare(
-              `INSERT INTO stock (${ITEM_COLS}, quantity) VALUES (${fields.map(() => '?').join(', ')}, ?)`,
-            )
-            .run(...fields, qty);
-          item = getItem(s.lastInsertRowid);
+          if (serials) addSerials(item, serials, { cost: amount / qty, source: `On loan from ${b.person}` });
           recordMovement(item, qty, `On loan from ${b.person}`, req.user);
         }
         const r = db
