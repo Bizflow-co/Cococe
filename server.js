@@ -1772,10 +1772,20 @@ const clearVerification = (debtId) =>
 /** Loans list: add the stock item's buying (= loan) price, selling price and how many are left. */
 function withLoanStock(rows, user) {
   const stock = db.prepare('SELECT id, cost_price, unit_price, quantity FROM stock WHERE id = ?');
+  // the unpaid part of a purchase: the products bought are what was borrowed
+  const bought = {};
+  for (const i of db
+    .prepare(
+      `SELECT p.debt_id, i.name, i.qty FROM purchases p JOIN purchase_items i ON i.purchase_id = p.id
+       WHERE p.debt_id IS NOT NULL ORDER BY i.id`,
+    )
+    .all())
+    (bought[i.debt_id] ||= []).push({ name: i.name, qty: i.qty });
   return rows.map((d) => {
     const s = d.stock_id ? stock.get(d.stock_id) : null;
     return {
       ...d,
+      bought: bought[d.id] || null,
       purchase_price: s ? (canSeeCost(user) ? s.cost_price : null) : null,
       selling_price: s ? (canSeePrice(user) ? s.unit_price : null) : null,
       in_stock: s ? s.quantity : null,

@@ -98,6 +98,12 @@ const fieldsFor = (kind, stock = false, methods = null, products = []) =>
     : loanFields(stock, methods, products);
 
 /** A loan is money borrowed (the default) or a product taken on loan. */
+/** The products of the purchase this loan comes from, one per line (`max` lines at most). */
+const boughtText = (d, max = Infinity) => {
+  const names = d.bought.map((i) => (i.qty === 1 ? i.name : `${i.name} × ${i.qty}`));
+  const more = names.length - max;
+  return (more > 0 ? [...names.slice(0, max), `+ ${more} more`] : names).join('\n');
+};
 const isMoney = (v) => v.loan_type !== 'product';
 const isProduct = (v) => v.loan_type === 'product';
 const only = (test, list) => list.map((f) => ({ ...f, showIf: test }));
@@ -293,6 +299,7 @@ export default function Debts({ kind, intent, personal = false }) {
           d.given_by,
           d.receipt_no,
           d.items && itemsText(d),
+          d.bought && boughtText(d),
         ].some((x) => (x || '').toLowerCase().includes(q.toLowerCase()))) &&
       (!filter ||
         (filter === 'open'
@@ -318,7 +325,7 @@ export default function Debts({ kind, intent, personal = false }) {
         kind,
         isLoan && d.stock_id && d.selling_price !== null && 'edit',
         // only money lent / borrowed has a method; an older personal record keeps its own until changed
-        d.sale_id || d.stock_id
+        d.sale_id || d.stock_id || d.bought
           ? null
           : personal && !methods.includes(d.payment_method)
             ? [d.payment_method || '', ...methods]
@@ -460,8 +467,10 @@ export default function Debts({ kind, intent, personal = false }) {
                 </td>
                 {isLoan && (
                   <td style={{ whiteSpace: 'pre-line', maxWidth: 320 }}>
-                    {d.product ? <b>{d.product}</b> : <b>Money</b>}
-                    {!d.product && d.payment_method && (
+                    <b title={d.bought ? boughtText(d) : undefined}>
+                      {d.bought ? boughtText(d, 5) : d.product || 'Money'}
+                    </b>
+                    {!d.product && !d.bought && d.payment_method && (
                       <span className="sub">Received through {d.payment_method}</span>
                     )}
                     {d.qty > 1 && <span className="sub">× {d.qty}</span>}
@@ -680,6 +689,12 @@ function Payments({ mod, kind, methods, noMethod, debt, edit, onChanged, onClose
           </>
         )}
       </p>
+      {debt.bought && (
+        <p style={{ whiteSpace: 'pre-line' }}>
+          <b>Products bought</b>
+          {'\n' + boughtText(debt)}
+        </p>
+      )}
       {debt.items?.length > 0 && (
         <div className="table-wrap" style={{ marginBottom: 12 }}>
           <table>
