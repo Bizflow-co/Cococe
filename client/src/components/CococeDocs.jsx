@@ -679,17 +679,6 @@ export function CococeDeposit({ order: o, company, terms, imageUrl }) {
           {o.balance > 0 ? `, the rest (${money(o.balance)}) will be paid by ${due}.` : ' — fully paid.'}
         </div>
       )}
-      {(o.payments || []).length > 0 && (
-        <div className="cd-note">
-          Payments:{' '}
-          {o.payments
-            .map(
-              (p) =>
-                `${dayMonthYear(p.paid_on)} ${p.amount < 0 ? 'refund ' : ''}${money(Math.abs(p.amount))} (${p.method || 'Cash'})`,
-            )
-            .join(' · ')}
-        </div>
-      )}
       {o.has_image && imageUrl && (
         <div className="cd-photo">
           <img src={imageUrl} alt="Picture attached to the order" />
