@@ -135,6 +135,7 @@ export function movements(from, to) {
       `SELECT person, amount, start_date, product, payment_method, user_name, given_at FROM debts d
        WHERE kind = 'credit' AND COALESCE(scope, 'business') = 'business' AND stock_id IS NULL
          AND sale_receipt IS NULL
+         AND LOWER(COALESCE(payment_method, '')) <> 'pending'
          AND start_date BETWEEN ? AND ?
          AND NOT EXISTS (SELECT 1 FROM sales s WHERE s.debt_id = d.id)`,
     )
@@ -154,6 +155,7 @@ export function movements(from, to) {
     .prepare(
       `SELECT person, amount, start_date, payment_method, user_name, given_at FROM debts d
        WHERE kind = 'loan' AND COALESCE(scope, 'business') = 'business' AND stock_id IS NULL
+         AND LOWER(COALESCE(payment_method, '')) <> 'pending'
          AND start_date BETWEEN ? AND ?
          AND NOT EXISTS (SELECT 1 FROM purchases pu WHERE pu.debt_id = d.id)`,
     )

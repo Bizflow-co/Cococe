@@ -9,7 +9,7 @@ import {
   BadgeCheck,
   Undo2,
 } from 'lucide-react';
-import { api, canDelete, canEdit, dueText, isAdmin, paymentMethods, PERSONAL_METHODS, todayStr, useApp } from '../lib.js';
+import { api, canDelete, canEdit, dueText, isAdmin, paymentMethods, PERSONAL_METHODS, todayStr, useApp, withPending } from '../lib.js';
 import { Badge, Empty, FormModal, Modal } from '../components/ui.jsx';
 import GiveCredit from '../components/GiveCredit.jsx';
 import { useItemFields } from './Stock.jsx';
@@ -217,6 +217,8 @@ export default function Debts({ kind, intent, personal = false }) {
     () => (personal ? PERSONAL_METHODS : paymentMethods(shop)),
     [personal, shop?.payment_methods], // eslint-disable-line react-hooks/exhaustive-deps
   );
+  // the add / edit form also offers "Pending" (nothing paid or received yet: no money moves)
+  const formMethods = useMemo(() => (personal ? methods : withPending(methods)), [personal, methods]);
   // API path: business = /loans, personal (admin only) = /personal/loans
   const mod = (personal ? 'personal/' : '') + kind + 's';
   const edit = personal || canEdit(me, kind + 's');
@@ -271,7 +273,7 @@ export default function Debts({ kind, intent, personal = false }) {
         title:
           (personal ? 'Add personal ' : 'Add ') +
           (kind === 'loan' ? 'loan (money I owe)' : 'credit (money owed to me)'),
-        fields: fieldsFor(kind, isLoan && (personal ? 'choose' : 'add'), methods, productNames, stockExtra),
+        fields: fieldsFor(kind, isLoan && (personal ? 'choose' : 'add'), formMethods, productNames, stockExtra),
         intro:
           kind === 'credit'
             ? `Date given: ${new Date().toLocaleString('en-GB')} (set automatically, can't be changed).`
@@ -285,7 +287,7 @@ export default function Debts({ kind, intent, personal = false }) {
           load();
         },
       }),
-    [kind, mod, toast, load, methods, productNames, stockExtra],
+    [kind, mod, toast, load, formMethods, productNames, stockExtra],
   );
 
   useEffect(() => {
@@ -363,7 +365,7 @@ export default function Debts({ kind, intent, personal = false }) {
           ? null
           : personal && !methods.includes(d.payment_method)
             ? [d.payment_method || '', ...methods]
-            : methods,
+            : formMethods,
         isLoan && !personal ? productNames : [],
       )
         .filter(
