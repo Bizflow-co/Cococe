@@ -22,6 +22,7 @@ import {
   AlertTriangle,
   ShoppingCart,
   UserRound,
+  Contact,
   Truck,
   Receipt,
   ShieldCheck,
@@ -277,6 +278,7 @@ const Categories = lazy(() => import('./pages/Categories.jsx'));
 const Brands = lazy(() => import('./pages/Brands.jsx'));
 const Installments = lazy(() => import('./pages/Installments.jsx'));
 const Debts = lazy(() => import('./pages/Debts.jsx'));
+const People = lazy(() => import('./pages/People.jsx'));
 const Reports = lazy(() => import('./pages/Reports.jsx'));
 const Staff = lazy(() => import('./pages/Staff.jsx'));
 const Activity = lazy(() => import('./pages/Activity.jsx'));
@@ -457,6 +459,13 @@ const TABS = [
     icon: Wallet,
     sub: 'Money owed to you and what has been collected',
     allowed: (me) => canView(me, 'credits'),
+  },
+  {
+    id: 'people',
+    label: 'People',
+    icon: Contact,
+    sub: 'Saved contacts: full names, phone numbers and emails from loans, credits, customers and suppliers',
+    allowed: (me) => canView(me, 'loans') || canView(me, 'credits'),
   },
   {
     id: 'reports',
@@ -1071,6 +1080,7 @@ export default function App() {
             {activeTab === 'payroll' && <Payroll intent={pageIntent} />}
             {activeTab === 'loans' && <Debts key="loan" kind="loan" intent={pageIntent} />}
             {activeTab === 'credits' && <Debts key="credit" kind="credit" intent={pageIntent} />}
+            {activeTab === 'people' && <People />}
             {activeTab === 'storefront' && <StorefrontAdmin intent={pageIntent} />}
             {activeTab === 'orders' && <OnlineOrders intent={pageIntent} />}
             {activeTab === 'deposits' && <Deposits intent={pageIntent} />}

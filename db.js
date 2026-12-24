@@ -912,6 +912,21 @@ db.exec(`
   );
   CREATE INDEX IF NOT EXISTS idx_loan_items_debt ON loan_items (debt_id);
 `);
+// People › contacts edited or added by hand. The list also takes everyone named in loans, credits,
+// customers and suppliers; a row here wins over those (same name_key), and hidden = 1 leaves the
+// person out of the list and the form suggestions.
+db.exec(`
+  CREATE TABLE IF NOT EXISTS people (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    name_key   TEXT NOT NULL UNIQUE,
+    name       TEXT NOT NULL,
+    phone      TEXT,
+    email      TEXT,
+    notes      TEXT,
+    hidden     INTEGER NOT NULL DEFAULT 0,
+    updated_at TEXT DEFAULT (datetime('now','localtime'))
+  );
+`);
 
 db.exec(`
   -- Daily plan / calendar entries for the admin's personal workspace.

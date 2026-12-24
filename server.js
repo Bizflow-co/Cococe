@@ -1683,6 +1683,8 @@ function registerDebtRoutes(kind, scope) {
               l.qty,
               l.price,
             );
+        // a contact removed from People comes back once they have a new loan or credit
+        if (!personal) db.prepare('DELETE FROM people WHERE name_key = ? AND hidden = 1').run(personKey(b.person));
         return { d: getDebt(r.lastInsertRowid), item, items: items.map((x) => x.it) };
       });
       logActivity(
@@ -1984,38 +1986,142 @@ for (const kind of ['loan', 'credit']) {
   registerDebtRoutes(kind, 'personal');
 }
 
+/* ---------- People: saved contacts (name, phone, email) ---------- */
+const personKey = (n) => String(n || '').trim().toLowerCase().replace(/\s+/g, ' ');
+
 /**
- * People already saved in the system (lenders, debtors, customers, suppliers) with their phone and
- * email, so the loan and credit forms can fill them in again. ?scope=personal = the admin's own records.
+ * Everyone saved in the system with their phone and email: people added or edited on the People
+ * page first, then lenders, debtors, customers and suppliers from their records (the latest record
+ * first; a missing phone or email is taken from an older one). personal = the admin's own records.
  */
-app.get('/api/people', (req, res) => {
-  const personal = req.query.scope === 'personal';
-  const allowed = personal
-    ? req.user.role === 'admin'
-    : can(req.user, 'loans', 'edit') || can(req.user, 'credits', 'edit');
-  if (!allowed) return res.status(403).json({ error: 'Not allowed' });
+function peopleList(personal = false) {
+  const people = new Map();
+  const hidden = new Set();
+  if (!personal)
+    for (const p of db.prepare('SELECT * FROM people').all()) {
+      if (p.hidden) hidden.add(p.name_key);
+      else
+        people.set(p.name_key, {
+          id: p.id,
+          name: p.name,
+          phone: p.phone || '',
+          email: p.email || '',
+          notes: p.notes || '',
+          saved: true,
+        });
+    }
   const rows = db
     .prepare(
-      "SELECT person AS name, phone, email FROM debts WHERE COALESCE(scope, 'business') = ? ORDER BY id DESC",
+      "SELECT person AS name, phone, email, kind FROM debts WHERE COALESCE(scope, 'business') = ? ORDER BY id DESC",
     )
     .all(personal ? 'personal' : 'business');
   if (!personal) {
-    if (hasFeature('customers')) rows.push(...db.prepare('SELECT name, phone, email FROM customers ORDER BY id DESC').all());
-    if (hasFeature('suppliers')) rows.push(...db.prepare('SELECT name, phone, email FROM suppliers ORDER BY id DESC').all());
+    if (hasFeature('customers'))
+      rows.push(...db.prepare("SELECT name, phone, email, 'customer' AS kind FROM customers ORDER BY id DESC").all());
+    if (hasFeature('suppliers'))
+      rows.push(...db.prepare("SELECT name, phone, email, 'supplier' AS kind FROM suppliers ORDER BY id DESC").all());
   }
-  // one entry per name (the latest record first); a missing phone or email is taken from an older one
-  const people = new Map();
   for (const r of rows) {
-    const name = String(r.name || '').trim();
-    if (!name) continue;
-    const key = name.toLowerCase().replace(/\s+/g, ' ');
-    const p = people.get(key) || { name, phone: '', email: '' };
-    p.phone ||= String(r.phone || '').trim();
-    p.email ||= String(r.email || '').trim();
+    const name = String(r.name || '').trim().replace(/\s+/g, ' ');
+    const key = personKey(name);
+    if (!key || hidden.has(key)) continue;
+    const p = people.get(key) || { id: null, name, phone: '', email: '', notes: '', saved: false };
+    if (!p.saved) {
+      p.phone ||= String(r.phone || '').trim();
+      p.email ||= String(r.email || '').trim();
+    }
+    p[r.kind + 's'] = (p[r.kind + 's'] || 0) + 1; // loans / credits / customers / suppliers
     people.set(key, p);
   }
-  res.json([...people.values()].sort((a, b) => a.name.localeCompare(b.name)).slice(0, 3000));
+  return [...people.values()].map((p) => ({ ...p, key: personKey(p.name) })).sort((x, y) => x.name.localeCompare(y.name));
+}
+
+const peopleView = (u) => can(u, 'loans', 'view') || can(u, 'credits', 'view');
+const peopleEdit = (u) => can(u, 'loans', 'edit') || can(u, 'credits', 'edit');
+
+/** Save one contact by name (a new one, or the edited copy of one found in the records). */
+function savePerson({ name, phone, email, notes, hidden = 0 }) {
+  const n = String(name || '').trim().replace(/\s+/g, ' ');
+  if (!n) throw new Error('Enter the full name');
+  const clean = (v, max) => (String(v ?? '').trim().slice(0, max) || null);
+  const em = clean(email, 120);
+  if (em && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) throw new Error('That email does not look right');
+  db.prepare(
+    `INSERT INTO people (name_key, name, phone, email, notes, hidden) VALUES (?, ?, ?, ?, ?, ?)
+     ON CONFLICT(name_key) DO UPDATE SET name = excluded.name, phone = excluded.phone, email = excluded.email,
+       notes = excluded.notes, hidden = excluded.hidden, updated_at = datetime('now','localtime')`,
+  ).run(personKey(n), n.slice(0, 120), clean(phone, 40), em, clean(notes, 500), hidden ? 1 : 0);
+  return n;
+}
+
+// list (also the suggestions in the loan and credit forms)
+app.get('/api/people', (req, res) => {
+  const personal = req.query.scope === 'personal';
+  if (personal ? req.user.role !== 'admin' : !peopleView(req.user))
+    return res.status(403).json({ error: 'Not allowed' });
+  res.json(peopleList(personal).slice(0, 5000));
 });
+
+app.post(
+  '/api/people',
+  wrap((req, res) => {
+    if (!peopleEdit(req.user)) return res.status(403).json({ error: 'Not allowed' });
+    if (peopleList().some((p) => p.key === personKey(req.body.name)))
+      throw new Error('Someone with this name is already saved: edit them instead');
+    const name = savePerson(req.body);
+    logActivity(req.user, 'Added contact', name);
+    res.status(201).json({ ok: true });
+  }),
+);
+
+/**
+ * Edit a contact. original = the name it had; a new name hides the old one. update_records = also put
+ * the new name, phone and email on that person's loans and credits.
+ */
+app.put(
+  '/api/people',
+  wrap((req, res) => {
+    if (!peopleEdit(req.user)) return res.status(403).json({ error: 'Not allowed' });
+    const b = req.body;
+    const oldKey = personKey(b.original || b.name);
+    let changed = 0;
+    const name = transaction(() => {
+      const newKey = personKey(b.name);
+      if (newKey !== oldKey && peopleList().some((p) => p.key === newKey))
+        throw new Error('Someone with this name is already saved');
+      const name = savePerson(b);
+      if (newKey !== oldKey) savePerson({ name: b.original, hidden: 1 });
+      if (truthy(b.update_records)) {
+        const ids = db
+          .prepare("SELECT id, person FROM debts WHERE COALESCE(scope, 'business') = 'business'")
+          .all()
+          .filter((d) => personKey(d.person) === oldKey)
+          .map((d) => d.id);
+        const up = db.prepare(
+          "UPDATE debts SET person = ?, phone = COALESCE(NULLIF(?, ''), phone), email = COALESCE(NULLIF(?, ''), email) WHERE id = ?",
+        );
+        for (const id of ids) up.run(name, String(b.phone || '').trim(), String(b.email || '').trim(), id);
+        changed = ids.length;
+      }
+      return name;
+    });
+    logActivity(req.user, 'Updated contact', name + (changed ? ` · ${changed} loan(s) / credit(s) updated` : ''));
+    res.json({ ok: true, records: changed });
+  }),
+);
+
+// remove from the list (their loans, credits and other records stay as they are)
+app.delete(
+  '/api/people',
+  wrap((req, res) => {
+    if (!peopleEdit(req.user)) return res.status(403).json({ error: 'Not allowed' });
+    const name = String(req.query.name || '').trim();
+    if (!name) throw new Error('Which contact?');
+    savePerson({ name, hidden: 1 });
+    logActivity(req.user, 'Removed contact', name);
+    res.json({ ok: true });
+  }),
+);
 
 app.delete(
   '/api/payments/:id',
