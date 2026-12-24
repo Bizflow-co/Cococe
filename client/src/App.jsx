@@ -252,6 +252,7 @@ function SignedOut({ idle, onLoggedIn }) {
 import UnlockGate from './components/UnlockGate.jsx';
 import './workshop.css';
 import { playChime } from './sound.js';
+import { HolidayGreeting } from './components/HolidayGreeting.jsx';
 
 // Each page is downloaded only when it is first opened.
 const StorefrontAdmin = lazy(() => import('./pages/StorefrontAdmin.jsx'));
@@ -1028,6 +1029,8 @@ export default function App() {
           </div>
 
           <div className="content">
+            {/* Christmas & New Year greeting during the season */}
+            <HolidayGreeting />
             <Suspense fallback={<p className="hint page-loading">Loading…</p>}>
             {LOCKED_TABS.includes(activeTab) && unlockedTab !== activeTab ? (
               <UnlockGate

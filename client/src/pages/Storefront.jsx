@@ -394,6 +394,7 @@ export default function Storefront() {
 
   const payments = data?.payments || [];
   const showUsd = isRwf(shop.currency);
+  const season = data?.season || null; // Christmas & New Year banner and holiday sale (seasonal.js)
   const ctx = {
     shop,
     products,
@@ -407,6 +408,7 @@ export default function Storefront() {
     wish,
     toggleWish,
     showUsd,
+    season,
   };
 
   return (
@@ -422,6 +424,7 @@ export default function Storefront() {
         me={me}
         showUsd={showUsd}
       />
+      {season?.banner && <SeasonBanner season={season} />}
 
       <main id="main" className="st-main">
         {!online && (
@@ -534,6 +537,74 @@ export default function Storefront() {
           onClose={() => setQuote(null)}
         />
       )}
+    </div>
+  );
+}
+
+/* ---------------------- holiday season (seasonal.js) ---------------------- */
+
+/** Days, hours, minutes and seconds left until `to`; null once it has passed. */
+function useCountdown(to) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!to) return;
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [to]);
+  if (!to) return null;
+  const ms = new Date(to).getTime() - now;
+  if (!(ms > 0)) return null;
+  const s = Math.floor(ms / 1000);
+  return { d: Math.floor(s / 86400), h: Math.floor(s / 3600) % 24, m: Math.floor(s / 60) % 60, s: s % 60 };
+}
+
+/**
+ * The Christmas & New Year banner under the header. While the holiday sale is on, the sale prices
+ * come from the server as the price with the normal price crossed out, so they show in the Flash sale.
+ */
+function SeasonBanner({ season }) {
+  const left = useCountdown(season.countdown);
+  const pad = (n) => String(n).padStart(2, '0');
+  return (
+    <div className={`st-season ${season.kind}`} role="region" aria-label="Holiday greetings">
+      <div className="st-wrap st-season-in">
+        <span className="st-season-ico" aria-hidden="true">
+          {season.kind === 'christmas' ? '🎄' : '🎆'}
+        </span>
+        <span className="st-season-text">
+          <b>{season.title}</b>
+          <span>{season.message}</span>
+        </span>
+        {left && (
+          <span className="st-season-count" aria-label={`${left.d} days, ${left.h} hours and ${left.m} minutes to the New Year`}>
+            <small>New Year in</small>
+            {left.d > 0 && (
+              <i>
+                {left.d}
+                <em>d</em>
+              </i>
+            )}
+            <i>
+              {pad(left.h)}
+              <em>h</em>
+            </i>
+            <i>
+              {pad(left.m)}
+              <em>m</em>
+            </i>
+            <i aria-hidden="true">
+              {pad(left.s)}
+              <em>s</em>
+            </i>
+          </span>
+        )}
+        {season.sale && (
+          <Link to={catalogUrl({ sort: 'offers' })} className="st-season-cta">
+            Holiday deals
+            <ArrowRight />
+          </Link>
+        )}
+      </div>
     </div>
   );
 }

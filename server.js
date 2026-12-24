@@ -21,6 +21,14 @@ import { periodRange, stockReport, debtReport, salesReport, profitReport } from 
 import { registerAssistantRoutes, assistantEnabled, assistantName } from './assistant.js';
 import { registerCashbookRoutes, cashDay, canSeeCash, canSeeDashboard, ACCOUNTS } from './cashbook.js';
 import { registerAnalyticsRoutes } from './analytics.js';
+import {
+  registerSeasonRoutes,
+  registerManifestRoutes,
+  holidayHtml,
+  storePrice,
+  saleActive,
+  publicSeason,
+} from './seasonal.js';
 import { registerPersonalRoutes } from './personal.js';
 import { registerReminderRoutes, runCustomerReminders } from './growth.js';
 import { registerReviewStoreRoutes, registerReviewAdminRoutes, ratingMap } from './reviews.js';
@@ -129,6 +137,8 @@ app.use(
 ); // shop logo + stamp images, ID / passport pictures of installment buyers
 // Search engines: www → non-www redirect, /robots.txt, /sitemap.xml (seo.js)
 registerSeoRoutes(app, { getStore: () => storeData(), getPages: () => storePages() });
+// The installed apps' manifests: with the Santa hat icons during the holiday season (seasonal.js)
+registerManifestRoutes(app, (f) => readFileSync(f, 'utf8'));
 // Built React app (npm run build). index.html is not served from here: every page goes through
 // renderPage below, which writes that page's title, description and search-engine tags into it.
 app.use(
@@ -386,8 +396,12 @@ const storeImg = (kind, id, data) =>
     : null;
 
 /** What a customer may see about a product: never cost, serials or the stock count. */
-function storeItem(s) {
+function storeItem(s, sale = saleActive()) {
   const status = stockStatus(s);
+  // the holiday sale price while the sale is on (seasonal.js)
+  const { price, old_price, off } = storePrice(s, sale);
+  // the price crossed out: the shop's own earlier price, else the normal price during the sale
+  const was = Math.max(s.compare_price || 0, old_price || 0);
   return {
     id: s.id,
     name: s.name,
@@ -401,9 +415,11 @@ function storeItem(s) {
     cpu: s.cpu,
     screen: s.screen,
     condition: s.item_condition || 'new',
-    price: s.unit_price || 0,
+    price,
     // only a higher earlier price counts as a discount
-    compare_price: s.compare_price > (s.unit_price || 0) ? s.compare_price : null,
+    compare_price: was > price ? was : null,
+    old_price, // the normal price while a holiday sale price applies
+    off, // holiday sale: percent off
     image: storeImg('p', s.id, s.image),
     warranty_months: hasFeature('warranty') ? s.warranty_months || 0 : 0,
     description: s.store_description || '',
@@ -422,6 +438,7 @@ function storeItem(s) {
 function storeData() {
   const shop = shopInfo();
   const ratings = ratingMap(); // approved reviews: average stars per product
+  const sale = saleActive();
   const items = db
     .prepare('SELECT * FROM stock WHERE on_store = 1 AND length(image) > 0 ORDER BY created_at DESC, id DESC')
     .all();
@@ -451,8 +468,9 @@ function storeData() {
     },
     payments: publicPayments(),
     pages: storePages(),
+    season: publicSeason(shop.shop_name),
     products: items.map((s) => ({
-      ...storeItem(s),
+      ...storeItem(s, sale),
       sold: sold[s.id] || 0,
       rating: ratings[s.id] || null,
     })),
@@ -682,7 +700,8 @@ app.post(
       if (!Number.isSafeInteger(qty) || qty < 1) throw new Error('Quantity must be a positive whole number');
       if (!(s.unit_price > 0))
         throw new Error(`${s.name} can't be ordered online. Please call us.`);
-      items.push({ id: s.id, name: s.name, qty, price: s.unit_price });
+      // the holiday sale price while the sale is on
+      items.push({ id: s.id, name: s.name, qty, price: storePrice(s).price });
     }
     const total = round2(items.reduce((t, i) => t + i.qty * i.price, 0));
     if (!Number.isFinite(total)) throw new Error('Order total is too large');
@@ -1257,9 +1276,20 @@ app.put(
         throw new Error('The price before discount must be a number');
       if (compare === 0) compare = null;
     }
+    // holiday sale price: empty or 0 = no sale price; customers see it only while the sale is on
+    let salePrice = item.sale_price || 0;
+    if (req.body.sale_price !== undefined) {
+      salePrice = req.body.sale_price === '' || req.body.sale_price == null ? 0 : Number(req.body.sale_price);
+      if (!Number.isFinite(salePrice) || salePrice < 0) throw new Error('Enter a valid sale price');
+      salePrice = round2(salePrice);
+      if (salePrice && salePrice >= (item.unit_price || 0))
+        throw new Error(`The sale price must be lower than the normal price (${item.unit_price || 0})`);
+    }
     db.prepare(
-      "UPDATE stock SET on_store = ?, store_description = ?, image = ?, featured = ?, compare_price = ?, updated_at = datetime('now') WHERE id = ?",
-    ).run(on, desc, image, featured, compare, item.id);
+      "UPDATE stock SET on_store = ?, store_description = ?, image = ?, featured = ?, compare_price = ?, sale_price = ?, updated_at = datetime('now') WHERE id = ?",
+    ).run(on, desc, image, featured, compare, salePrice, item.id);
+    if (salePrice !== (item.sale_price || 0))
+      logActivity(req.user, salePrice ? 'Set holiday sale price' : 'Removed holiday sale price', `${item.name}${salePrice ? ': ' + salePrice : ''}`);
     if (on !== item.on_store)
       logActivity(req.user, on ? 'Listed on storefront' : 'Removed from storefront', item.name);
     if (featured !== (item.featured || 0))
@@ -2700,6 +2730,7 @@ app.get(
 );
 
 registerAnalyticsRoutes(app, { requireUnlocked });
+registerSeasonRoutes(app, { requireUnlocked });
 registerPersonalRoutes(app, { requireUnlocked });
 registerReminderRoutes(app);
 registerReviewAdminRoutes(app);
@@ -3536,7 +3567,7 @@ app.get('*', (req, res) => {
     return res.sendFile('client/dist/index.html', { root: '.' });
   }
   // the page itself is always fresh (new prices, stock and a new build show straight away)
-  res.status(page.status).set('Cache-Control', 'no-cache').type('html').send(page.html);
+  res.status(page.status).set('Cache-Control', 'no-cache').type('html').send(holidayHtml(page.html));
 });
 
 // Any error a route didn't catch: log it (visible in Vercel › Logs) and answer with JSON so the

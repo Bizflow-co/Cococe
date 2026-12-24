@@ -11,6 +11,7 @@ import { wrap, num, required, opt, round2 } from './util.js';
 import { can, perm, requireAdmin } from './auth.js';
 import { notifyAdmin } from './notifier.js';
 import { notifyDepositCustomer } from './customers.js';
+import { storePrice } from './seasonal.js';
 
 export const DEPOSIT_STATUSES = ['pending', 'open', 'ready', 'collected', 'cancelled'];
 
@@ -178,7 +179,7 @@ function productFields(b, before, qty, { storeOnly = false } = {}) {
   const itemId = Number(b.item_id ?? b.product_id) || null;
   const item = itemId
     ? db
-        .prepare(`SELECT id, name, unit_price FROM stock WHERE id = ?${storeOnly ? " AND on_store = 1 AND length(image) > 0" : ''}`)
+        .prepare(`SELECT id, name, unit_price, sale_price FROM stock WHERE id = ?${storeOnly ? " AND on_store = 1 AND length(image) > 0" : ''}`)
         .get(itemId)
     : null;
   const name = item ? item.name : (opt(b.product_name) || '').slice(0, 200) || null;
@@ -189,7 +190,11 @@ function productFields(b, before, qty, { storeOnly = false } = {}) {
     item_id: item?.id ?? null,
     product_name: name,
     description: details,
-    itemTotal: item && !priceGiven ? round2((item.unit_price || 0) * qty) : null,
+    // on the store, the holiday sale price while the sale is on
+    itemTotal:
+      item && !priceGiven
+        ? round2((storeOnly ? storePrice(item).price : item.unit_price || 0) * qty)
+        : null,
   };
 }
 

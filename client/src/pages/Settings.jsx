@@ -9,6 +9,7 @@ import {
 import { api, todayStr, useApp } from '../lib.js';
 import { ImageField } from '../components/ui.jsx';
 import { askConfirm, showAlert } from '../dialog.jsx';
+import SeasonSettings from '../components/SeasonSettings.jsx';
 
 const FEATURES = [
   {
@@ -297,6 +298,19 @@ export default function Settings() {
             );
           })}
         </div>
+      </div>
+
+      <div className="card" style={{ marginBottom: 16 }} id="holiday-season">
+        <div className="card-title">
+          <div>
+            <h3>🎄 Holiday season (online store)</h3>
+            <span className="sub">
+              Christmas &amp; New Year banner, countdown and the holiday sale. The sale stays
+              off until you switch it on.
+            </span>
+          </div>
+        </div>
+        <SeasonSettings />
       </div>
 
       <div className="card" style={{ marginBottom: 16 }}>

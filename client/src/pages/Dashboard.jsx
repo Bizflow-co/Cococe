@@ -17,6 +17,7 @@ import { DepositBadge } from './Deposits.jsx';
 import { ClipboardList, ImageIcon } from 'lucide-react';
 import AccountTransactions from './AccountTransactions.jsx';
 import { Calc, cashParts } from './calc.jsx';
+import { HolidayInsights } from '../components/Holiday.jsx';
 
 export default function Dashboard() {
   const { me, money, toast, go } = useApp();
@@ -346,6 +347,8 @@ export default function Dashboard() {
           </div>
         </section>
       )}
+      {/* Christmas & New Year: holiday sales tracker and the year in review (seasonal.js) */}
+      <HolidayInsights />
       {d.deposits && <DepositsPanel dep={d.deposits} money={money} go={go} />}
       {/* KPI cards */}
       <div className="grid kpis">

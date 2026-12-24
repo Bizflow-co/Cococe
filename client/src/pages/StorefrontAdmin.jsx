@@ -18,7 +18,9 @@ import {
   Check,
   Trash2,
   Reply,
+  Gift,
 } from 'lucide-react';
+import SeasonSettings from '../components/SeasonSettings.jsx';
 import { api, canEdit, isAdmin, useApp } from '../lib.js';
 import { Badge, Empty, FormModal, Modal } from '../components/ui.jsx';
 import { useItemFields } from './Stock.jsx';
@@ -96,6 +98,14 @@ export default function StorefrontAdmin({ intent }) {
     }
     setBusy(null);
   }
+  // holiday season (seasonal.js): the admin switches the sale on in Settings or here
+  const [season, setSeason] = useState(null);
+  const [seasonOpen, setSeasonOpen] = useState(false);
+  useEffect(() => {
+    api('/season')
+      .then(setSeason)
+      .catch(() => {});
+  }, [seasonOpen]);
   const [pagesOpen, setPagesOpen] = useState(false);
   const [reviewsOpen, setReviewsOpen] = useState(false);
   const [pendingReviews, setPendingReviews] = useState(0);
@@ -116,7 +126,7 @@ export default function StorefrontAdmin({ intent }) {
   const openEdit = (item) =>
     setModal({
       title: 'Store listing · ' + item.name,
-      initial: item,
+      initial: { ...item, sale_price: item.sale_price || '' },
       fields: [
         { name: 'image', label: 'Photo', type: 'image', full: true, imageMax: 720 },
         {
@@ -133,9 +143,20 @@ export default function StorefrontAdmin({ intent }) {
           type: 'number',
           full: true,
         },
+        {
+          name: 'sale_price',
+          label: '🎄 Holiday sale price',
+          type: 'number',
+          full: true,
+          help: `Normal price ${money(item.unit_price)}. Leave empty for no sale price. Customers see and pay it only while the holiday sale is switched on in Settings.`,
+        },
       ],
       onSave: async (d) => {
-        const body = { store_description: d.store_description, compare_price: d.compare_price ?? '' };
+        const body = {
+          store_description: d.store_description,
+          compare_price: d.compare_price ?? '',
+          sale_price: d.sale_price ?? '',
+        };
         if ((d.image || '') !== (item.image || '')) body.image = d.image || '';
         await api(`/stock/${item.id}/store`, { method: 'PUT', body });
         toast('Listing updated');
@@ -195,6 +216,7 @@ export default function StorefrontAdmin({ intent }) {
   }
 
   const live = rows.filter((r) => r.on_store);
+  const onSale = live.filter((r) => r.sale_price > 0 && r.sale_price < r.unit_price).length;
   const hiddenCount = rows.filter((r) => !r.on_store).length;
   const noPrice = rows.filter((r) => !r.on_store && !(r.unit_price > 0)).length;
   const shown = rows.filter(
@@ -206,7 +228,9 @@ export default function StorefrontAdmin({ intent }) {
             ? !s.on_store
             : filter === 'featured'
               ? s.featured
-              : s.status === filter)) &&
+              : filter === 'sale'
+                ? s.sale_price > 0
+                : s.status === filter)) &&
       (!q ||
         [s.name, s.sku, s.category, s.brand, s.model].some((x) =>
           (x || '').toLowerCase().includes(q.toLowerCase()),
@@ -318,6 +342,33 @@ export default function StorefrontAdmin({ intent }) {
         </div>
       )}
 
+      {season && (
+        <div className="card push-bar season-bar">
+          <span className="ico tone-bad">
+            <Gift />
+          </span>
+          <div className="grow">
+            <b>
+              🎄 Holiday season {season.active ? 'is on' : `${season.start} to ${season.end}`}
+              {' · '}
+              {season.sale_active ? 'holiday sale is LIVE' : season.sale ? 'sale starts with the season' : 'holiday sale is off'}
+            </b>
+            <small>
+              {onSale} product(s) have a holiday sale price. Set one with <b>Listing</b> below.
+              {season.sale_active ? ' Customers pay those prices now.' : ' Customers pay normal prices until the admin switches the sale on.'}
+            </small>
+          </div>
+          {isAdmin(me) && (
+            <div className="push-actions">
+              <button className={season.sale ? '' : 'primary'} onClick={() => setSeasonOpen(true)}>
+                <Gift />
+                Holiday season settings
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
       {edit && drafts.length > 0 && (
         <div className="card push-bar">
           <span className="ico tone-ok">
@@ -354,6 +405,7 @@ export default function StorefrontAdmin({ intent }) {
           <option value="live">On the store</option>
           <option value="hidden">Hidden</option>
           <option value="featured">Featured</option>
+          <option value="sale">With a holiday sale price</option>
           <option value="low">Low stock</option>
           <option value="out">Out of stock</option>
         </select>
@@ -414,7 +466,17 @@ export default function StorefrontAdmin({ intent }) {
                   </span>
                 </td>
                 <td>{s.category}</td>
-                <td className="num">{money(s.unit_price)}</td>
+                <td className="num">
+                  {money(s.unit_price)}
+                  {s.sale_price > 0 && s.sale_price < s.unit_price && (
+                    <span
+                      className={`sub sale-price ${season?.sale_active ? 'live' : ''}`}
+                      title={season?.sale_active ? 'Customers pay this now' : 'Used when the holiday sale is on'}
+                    >
+                      🎄 {money(s.sale_price)} (-{Math.round((1 - s.sale_price / s.unit_price) * 100)}%)
+                    </span>
+                  )}
+                </td>
                 <td>
                   <Badge status={s.status} />{' '}
                   <span className="sub">
@@ -471,6 +533,14 @@ export default function StorefrontAdmin({ intent }) {
       </p>
       {modal && <FormModal {...modal} onClose={() => setModal(null)} />}
       {pagesOpen && <StorePages edit={edit} onClose={() => setPagesOpen(false)} />}
+      {seasonOpen && (
+        <Modal wide title="🎄 Holiday season" onClose={() => setSeasonOpen(false)}>
+          <SeasonSettings onSaved={setSeason} />
+          <div className="row end">
+            <button onClick={() => setSeasonOpen(false)}>Close</button>
+          </div>
+        </Modal>
+      )}
       {reviewsOpen && <ReviewsManager edit={edit} onClose={() => setReviewsOpen(false)} />}
       {draftsOpen && (
         <DescriptionDrafts

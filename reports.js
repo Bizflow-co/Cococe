@@ -179,7 +179,7 @@ export function stockReport(range, { onlyExisting = false } = {}) {
  * day it was paid — revenue and cost are shared out in proportion to the money.
  * Each row: created_at (the day it counts), revenue, cost, paid, first (1 on the sale's first counted row).
  */
-function salesData(range) {
+export function salesData(range) {
   const inRange = (d) => d.slice(0, 10) >= range.start && d.slice(0, 10) <= range.end;
   const itemsOf = db.prepare('SELECT * FROM sale_items WHERE sale_id = ?');
   const sales = [];

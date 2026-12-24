@@ -762,6 +762,7 @@ addColumn('users', 'super_admin', 'INTEGER NOT NULL DEFAULT 0');
 addColumn('stock', 'on_store', 'INTEGER NOT NULL DEFAULT 0');
 addColumn('stock', 'store_description', 'TEXT');
 addColumn('stock', 'featured', 'INTEGER NOT NULL DEFAULT 0'); // shown first in the store's Hot picks
+addColumn('stock', 'sale_price', 'REAL NOT NULL DEFAULT 0'); // holiday sale price (only used while the sale is on)
 // The price before a discount, shown crossed out on the store; a product with one is in the Flash sale.
 addColumn('stock', 'compare_price', 'REAL');
 // Tax on in-shop sales: tax_amount = tax_rate % of (subtotal − discount), taken out of the price (total is unchanged).

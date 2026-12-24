@@ -1,0 +1,258 @@
+/* Christmas & New Year in the admin app (components/Holiday.jsx, components/SeasonSettings.jsx) */
+.holiday-greeting {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 16px;
+  margin-bottom: 16px;
+  border-radius: var(--radius-sm, 12px);
+  color: #fff;
+  background:
+    radial-gradient(circle at 18% 35%, rgba(255, 255, 255, 0.14) 0 2px, transparent 3px) 0 0 / 42px 42px,
+    linear-gradient(100deg, #9f1d1d, #b91c1c 40%, #15803d 100%);
+  box-shadow: var(--shadow-md);
+}
+.holiday-greeting.newyear {
+  background:
+    radial-gradient(circle at 25% 30%, rgba(250, 204, 21, 0.28) 0 1.5px, transparent 2.5px) 0 0 / 36px 36px,
+    linear-gradient(100deg, #0f2a1d, #123524 45%, #1b4a32 100%);
+}
+.holiday-greeting .grow {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.holiday-greeting b {
+  font-size: 16px;
+  font-weight: 800;
+}
+.holiday-greeting.newyear b {
+  color: #fde68a;
+}
+.holiday-greeting small {
+  opacity: 0.92;
+  font-size: 13px;
+}
+.holiday-emoji {
+  font-size: 26px;
+  line-height: 1;
+}
+.holiday-greeting .holiday-x {
+  color: inherit;
+  background: transparent;
+  border: 0;
+  opacity: 0.8;
+}
+.holiday-greeting .holiday-x:hover {
+  opacity: 1;
+  background: rgba(255, 255, 255, 0.15);
+}
+
+.holiday-insights {
+  display: grid;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+.holiday-card h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.holiday-card h3 svg {
+  width: 18px;
+  height: 18px;
+  color: #b91c1c;
+}
+.holiday-card.review h3 svg {
+  color: #ca8a04;
+}
+.holiday-card h4 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 8px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.holiday-card h4 svg {
+  width: 15px;
+  height: 15px;
+}
+.holiday-tracker-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
+  gap: 20px;
+}
+.holiday-figures {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  align-content: start;
+}
+.holiday-figures > div,
+.holiday-kpis > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 12px);
+  background: var(--surface);
+}
+.holiday-figures small,
+.holiday-kpis small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.holiday-figures strong,
+.holiday-kpis strong {
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+.holiday-change {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.holiday-change svg {
+  width: 14px;
+  height: 14px;
+}
+.holiday-change.up {
+  color: var(--ok, #15803d) !important;
+}
+.holiday-change.down {
+  color: var(--bad, #b91c1c) !important;
+}
+.holiday-kpis {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.holiday-review-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr);
+  gap: 20px;
+}
+.holiday-list ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.holiday-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 13.5px;
+}
+.holiday-list li:last-child {
+  border-bottom: 0;
+}
+.holiday-list .n {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-size: 12px;
+  font-weight: 700;
+}
+.holiday-list li:first-child .n {
+  background: #fef3c7;
+  color: #a16207;
+}
+.holiday-list .grow {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.holiday-list .grow small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.holiday-list b {
+  white-space: nowrap;
+}
+@media (max-width: 1100px) {
+  .holiday-kpis {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .holiday-review-body {
+    grid-template-columns: 1fr 1fr;
+  }
+  .holiday-chart {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 720px) {
+  .holiday-tracker-body,
+  .holiday-review-body {
+    grid-template-columns: 1fr;
+  }
+  .holiday-kpis {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+/* printing the year in review: only that card */
+@media print {
+  body.print-year-review * {
+    visibility: hidden;
+  }
+  body.print-year-review .holiday-card.review,
+  body.print-year-review .holiday-card.review * {
+    visibility: visible;
+  }
+  body.print-year-review .holiday-card.review {
+    position: absolute;
+    inset: 0 0 auto 0;
+    box-shadow: none;
+    border: 0;
+  }
+  body.print-year-review .holiday-card.review select,
+  body.print-year-review .holiday-card.review button {
+    display: none;
+  }
+}
+
+/* Settings › Holiday season */
+.season-settings .feature-grid {
+  margin-bottom: 14px;
+}
+.season-form {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px 14px;
+}
+.season-form .full {
+  grid-column: 1 / -1;
+}
+.season-form label span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.season-form label span svg {
+  width: 15px;
+  height: 15px;
+}
+.season-form small {
+  color: var(--muted);
+  font-weight: 400;
+}
+.sale-price {
+  display: block;
+  color: var(--muted);
+}
+.sale-price.live {
+  color: #b91c1c;
+  font-weight: 600;
+}
