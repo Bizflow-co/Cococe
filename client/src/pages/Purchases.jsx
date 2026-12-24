@@ -297,9 +297,8 @@ function NewPurchase({ suppliers, onClose, onSaved }) {
   const { me, money, feature, shop } = useApp();
   const methods = paymentMethods(shop);
   const [catalog, setCatalog] = useState([]);
-  const [pickedSupplier, setSupplierId] = useState('');
-  // the first supplier until another is picked (the list may still be loading when this opens)
-  const supplierId = pickedSupplier || String(suppliers[0]?.id || 'new');
+  // starts on "+ New supplier"; an existing supplier can be picked from the list
+  const [supplierId, setSupplierId] = useState('new');
   const [supplierName, setSupplierName] = useState('');
   const [lines, setLines] = useState([]);
   const [form, setForm] = useState({
@@ -425,12 +424,12 @@ function NewPurchase({ suppliers, onClose, onSaved }) {
           <label>
             Supplier *
             <select value={supplierId} onChange={(e) => setSupplierId(e.target.value)}>
+              <option value="new">+ New supplier…</option>
               {suppliers.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.name}
                 </option>
               ))}
-              <option value="new">+ New supplier…</option>
             </select>
           </label>
           {supplierId === 'new' ? (
